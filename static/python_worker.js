@@ -1,10 +1,10 @@
+import '/static/pyodide/pyodide.js';
 /* The Python runtime runs inside a disposable worker in the learner's browser. */
 self.onmessage = async function (event) {
   const code = event.data.code;
   const supplied = event.data.input;
   try {
     self.postMessage({type: 'status', text: 'Loading the Python runtime. The first run can take a while.'});
-    importScripts('/static/pyodide/pyodide.js');
     const pyodide = await loadPyodide({indexURL: self.location.origin + '/static/pyodide/'});
     const lines = supplied === '' ? [] : supplied.replace(/\r\n/g, '\n').split('\n');
     let position = 0;
