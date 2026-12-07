@@ -1,0 +1,359 @@
+from pathlib import Path
+from flask import Flask, render_template, send_file, request, redirect, url_for, session, flash, abort, g
+from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
+from functools import wraps
+import sqlite3
+import secrets
+import hmac
+import hashlib
+from datetime import date
+from python_topics import GROUPS
+from chapter_content import CHAPTERS
+
+
+app = Flask(__name__)
+BASE = Path(__file__).resolve().parent
+keyfile = BASE / ".session-key"
+if not keyfile.exists():
+    keyfile.write_text(secrets.token_hex(32), encoding="ascii")
+app.secret_key = keyfile.read_text(encoding="ascii").strip()
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", MAX_CONTENT_LENGTH=6 * 1024 * 1024)
+DB = BASE / "lms.sqlite3"
+
+def db():
+    if "db" not in g:
+        g.db = sqlite3.connect(DB)
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys=ON")
+    return g.db
+
+@app.teardown_appcontext
+def close_db(error):
+    connection = g.pop("db", None)
+    if connection is not None:
+        connection.close()
+
+def init_db():
+    with app.app_context():
+        db().executescript("""
+        CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')));
+        CREATE TABLE IF NOT EXISTS assignments (id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, chapter INTEGER NOT NULL, due_date TEXT, created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS submissions (id INTEGER PRIMARY KEY, assignment_id INTEGER NOT NULL REFERENCES assignments(id), student_id INTEGER NOT NULL REFERENCES users(id), answer TEXT NOT NULL, submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, feedback TEXT, score INTEGER CHECK(score BETWEEN 0 AND 100), UNIQUE(assignment_id,student_id));
+        CREATE TABLE IF NOT EXISTS progress (user_id INTEGER NOT NULL REFERENCES users(id), chapter INTEGER NOT NULL, completed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(user_id,chapter));
+        CREATE TABLE IF NOT EXISTS homework_files (id INTEGER PRIMARY KEY, submission_id INTEGER NOT NULL REFERENCES submissions(id), stored_name TEXT NOT NULL UNIQUE, original_name TEXT NOT NULL, size INTEGER NOT NULL, uploaded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '');
+        INSERT OR IGNORE INTO courses(id,title,description) VALUES(1,'Python, Full-Stack Web Development and AI Engineering','Learn Python fundamentals and build practical applications.');
+        CREATE TABLE IF NOT EXISTS batches (id INTEGER PRIMARY KEY, course_id INTEGER NOT NULL REFERENCES courses(id), name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS enrollments (batch_id INTEGER NOT NULL REFERENCES batches(id), student_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY(batch_id,student_id));
+        CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('class','event','webinar')), description TEXT NOT NULL DEFAULT '', batch_id INTEGER REFERENCES batches(id), start_utc TEXT NOT NULL, timezone TEXT NOT NULL, duration INTEGER NOT NULL, provider TEXT NOT NULL CHECK(provider IN ('manual','zoom')), join_url TEXT, zoom_id TEXT, status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','cancelled')), created_by INTEGER NOT NULL REFERENCES users(id));
+        """)
+        db().commit()
+
+def auth_version(password_hash):
+    return hmac.new(app.secret_key.encode(), password_hash.encode(), hashlib.sha256).hexdigest()
+
+@app.before_request
+def security():
+    g.user = None
+    if session.get("user_id"):
+        account = db().execute("SELECT id,name,username,role,password FROM users WHERE id=?", (session["user_id"],)).fetchone()
+        if account and hmac.compare_digest(session.get("auth_version", ""), auth_version(account["password"])):
+            g.user = {key: account[key] for key in ("id", "name", "username", "role")}
+        else:
+            session.clear()
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_urlsafe(32)
+    if request.method == "POST":
+        if not secrets.compare_digest(session.get("csrf", ""), request.form.get("csrf", "")):
+            abort(400, "Invalid form token. Refresh and try again.")
+
+@app.context_processor
+def globals_for_templates():
+    return {"user": g.user, "csrf": session.get("csrf", "")}
+
+def login_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not g.user:
+            return redirect(url_for("login"))
+        return fn(*args, **kwargs)
+    return wrapped
+
+def teacher_required(fn):
+    @wraps(fn)
+    @login_required
+    def wrapped(*args, **kwargs):
+        if g.user["role"] != "teacher": abort(403)
+        return fn(*args, **kwargs)
+    return wrapped
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if g.user: return redirect(url_for("dashboard"))
+    first = db().execute("SELECT count(*) FROM users WHERE role='teacher'").fetchone()[0] == 0
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        if not name or len(name)>100 or not username or len(username)>60 or len(password)<8 or len(password)>256:
+            flash("Enter a name, username and password of at least 8 characters.", "error")
+        else:
+            try:
+                role = "teacher" if first else "student"
+                db().execute("INSERT INTO users(name,username,password,role) VALUES(?,?,?,?)", (name,username,generate_password_hash(password),role))
+                db().commit()
+                flash("Account created. Sign in to continue.", "success")
+                return redirect(url_for("login"))
+            except sqlite3.IntegrityError:
+                flash("That username is already in use.", "error")
+    return render_template("auth.html", register=True, first=first)
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if g.user: return redirect(url_for("dashboard"))
+    if request.method == "POST":
+        user = db().execute("SELECT * FROM users WHERE username=?", (request.form.get("username", "").strip(),)).fetchone()
+        if user and check_password_hash(user["password"], request.form.get("password", "")):
+            session.clear(); session["user_id"] = user["id"]; session["auth_version"] = auth_version(user["password"]); session["csrf"] = secrets.token_urlsafe(32)
+            return redirect(url_for("dashboard"))
+        flash("Invalid username or password.", "error")
+    first = db().execute("SELECT count(*) FROM users WHERE role='teacher'").fetchone()[0] == 0
+    return render_template("auth.html", register=False, first=first)
+
+@app.post("/logout")
+@login_required
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+@app.get("/python-library")
+@login_required
+def python_library():
+    query = request.args.get("q", "").strip()[:100]
+    groups = []
+    for idx, (title, summary, code, topics) in enumerate(GROUPS):
+        all_topics = topics.split("|")
+        matching = [topic for topic in all_topics if query.casefold() in topic.casefold()]
+        if not query or query.casefold() in title.casefold() or query.casefold() in summary.casefold():
+            matching = all_topics
+        if matching:
+            groups.append({"id": idx, "title": title, "summary": summary, "topics": matching})
+    return render_template("python_library.html", groups=groups, query=query, count=sum(len(g["topics"]) for g in groups))
+
+@app.get("/python-library/<int:group_id>")
+@login_required
+def python_group(group_id):
+    if group_id < 0 or group_id >= len(GROUPS): abort(404)
+    title, summary, code, topics = GROUPS[group_id]
+    return render_template("python_group.html", title=title, summary=summary, code=code, topics=topics.split("|"), group_id=group_id)
+
+@app.get("/dashboard")
+@login_required
+def dashboard():
+    if g.user["role"] == "teacher":
+        assignments = db().execute("SELECT a.*, (SELECT COUNT(*) FROM submissions s WHERE s.assignment_id=a.id) AS submitted FROM assignments a ORDER BY a.id DESC").fetchall()
+        count = db().execute("SELECT count(*) FROM users WHERE role='student'").fetchone()[0]
+        return render_template("dashboard.html", assignments=assignments, student_count=count)
+    assignments = db().execute("SELECT a.*, s.id AS submission_id, s.score, s.feedback FROM assignments a LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=? ORDER BY a.id DESC", (g.user["id"],)).fetchall()
+    progress = {r["chapter"] for r in db().execute("SELECT chapter FROM progress WHERE user_id=?",(g.user["id"],))}
+    return render_template("dashboard.html", assignments=assignments, progress=progress)
+
+@app.route("/assignments/new", methods=["GET", "POST"])
+@teacher_required
+def assignment_new():
+    if request.method == "POST":
+        title=request.form.get("title","").strip(); description=request.form.get("description","").strip(); due=request.form.get("due_date","").strip(); chapter=request.form.get("chapter",type=int)
+        try:
+            if due: date.fromisoformat(due)
+        except ValueError: due = "invalid"
+        if not title or len(title)>150 or not description or len(description)>10000 or chapter not in range(1,8) or due == "invalid":
+            flash("Enter a title, instructions, an available chapter and a valid due date.", "error")
+        else:
+            db().execute("INSERT INTO assignments(title,description,chapter,due_date,created_by) VALUES(?,?,?,?,?)",(title,description,chapter,due or None,g.user["id"]));db().commit()
+            flash("Assignment created.", "success");return redirect(url_for("dashboard"))
+    return render_template("assignment_form.html")
+
+@app.route("/assignments/<int:assignment_id>", methods=["GET", "POST"])
+@login_required
+def assignment_detail(assignment_id):
+    a=db().execute("SELECT a.*, u.name AS teacher FROM assignments a JOIN users u ON u.id=a.created_by WHERE a.id=?",(assignment_id,)).fetchone()
+    if not a: abort(404)
+    if request.method == "POST":
+        if g.user["role"] != "student": abort(403)
+        answer=request.form.get("answer","").strip()
+        upload=request.files.get("homework")
+        filename=secure_filename(upload.filename or "") if upload else ""
+        prior=db().execute("SELECT id FROM submissions WHERE assignment_id=? AND student_id=?",(assignment_id,g.user["id"])).fetchone()
+        prior_count=db().execute("SELECT count(*) FROM homework_files WHERE submission_id=?",(prior["id"],)).fetchone()[0] if prior else 0
+        if upload and upload.filename and not filename:
+            flash("Choose a file with a valid name.","error")
+        elif not answer and not filename and prior_count == 0:
+            flash("Enter an answer or attach a homework file.","error")
+        elif len(answer)>20000:
+            flash("Enter an answer of up to 20,000 characters.","error")
+        elif filename and Path(filename).suffix.lower() not in {".py", ".txt", ".pdf", ".docx", ".zip", ".ipynb"}:
+            flash("Choose a .py, .txt, .pdf, .docx, .zip or .ipynb file.","error")
+        elif filename and prior_count>=5:
+            flash("This submission already has five files.","error")
+        else:
+            content=upload.stream.read(5 * 1024 * 1024 + 1) if filename else None
+            if content is not None and (len(content)==0 or len(content)>5 * 1024 * 1024):
+                flash("Homework files must be non-empty and no larger than 5 MB.","error")
+            else:
+                stored=None
+                try:
+                    if content is not None:
+                        folder=BASE / "homework_uploads"
+                        folder.mkdir(mode=0o700,exist_ok=True)
+                        stored=folder / secrets.token_hex(24)
+                        with stored.open("xb") as target: target.write(content)
+                    db().execute("INSERT INTO submissions(assignment_id,student_id,answer) VALUES(?,?,?) ON CONFLICT(assignment_id,student_id) DO UPDATE SET answer=excluded.answer,submitted_at=CURRENT_TIMESTAMP,feedback=NULL,score=NULL",(assignment_id,g.user["id"],answer))
+                    submission_id=db().execute("SELECT id FROM submissions WHERE assignment_id=? AND student_id=?",(assignment_id,g.user["id"])).fetchone()["id"]
+                    if stored:
+                        db().execute("INSERT INTO homework_files(submission_id,stored_name,original_name,size) VALUES(?,?,?,?)",(submission_id,stored.name,filename,len(content)))
+                    db().commit()
+                except Exception:
+                    db().rollback()
+                    if stored: stored.unlink(missing_ok=True)
+                    raise
+                flash("Submission saved. Previous files remain attached; resubmission clears the earlier review.","success")
+                return redirect(url_for("assignment_detail",assignment_id=assignment_id))
+    if g.user["role"] == "teacher":
+        submissions=db().execute("SELECT s.*,u.name AS student FROM submissions s JOIN users u ON u.id=s.student_id WHERE assignment_id=? ORDER BY s.submitted_at DESC",(assignment_id,)).fetchall()
+        files=db().execute("SELECT f.* FROM homework_files f JOIN submissions s ON s.id=f.submission_id WHERE s.assignment_id=? ORDER BY f.uploaded_at",(assignment_id,)).fetchall()
+        return render_template("assignment_detail.html", assignment=a, submissions=submissions, files=files)
+    submission=db().execute("SELECT * FROM submissions WHERE assignment_id=? AND student_id=?",(assignment_id,g.user["id"])).fetchone()
+    files=db().execute("SELECT * FROM homework_files WHERE submission_id=? ORDER BY uploaded_at",(submission["id"],)).fetchall() if submission else []
+    return render_template("assignment_detail.html", assignment=a, submission=submission, files=files)
+
+@app.get("/homework/<int:file_id>")
+@login_required
+def download_homework(file_id):
+    item=db().execute("SELECT f.*,s.student_id FROM homework_files f JOIN submissions s ON s.id=f.submission_id WHERE f.id=?",(file_id,)).fetchone()
+    if not item or (g.user["role"] != "teacher" and item["student_id"] != g.user["id"]): abort(404)
+    folder=(BASE / "homework_uploads").resolve()
+    path=(folder / item["stored_name"]).resolve()
+    if path.parent != folder or not path.is_file(): abort(404)
+    response=send_file(path,as_attachment=True,download_name=item["original_name"],mimetype="application/octet-stream")
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["Cache-Control"]="private, no-store"
+    return response
+
+@app.get("/editor")
+@login_required
+def editor():
+    return render_template("editor.html")
+
+@app.post("/submissions/<int:submission_id>/review")
+@teacher_required
+def review_submission(submission_id):
+    sub=db().execute("SELECT * FROM submissions WHERE id=?",(submission_id,)).fetchone()
+    if not sub: abort(404)
+    raw=request.form.get("score","").strip();feedback=request.form.get("feedback","").strip()
+    try: score=int(raw) if raw else None
+    except ValueError: score=-1
+    if (score is not None and not 0<=score<=100) or len(feedback)>10000: flash("Use a score from 0 to 100 and feedback under 10,000 characters.","error")
+    else:
+        db().execute("UPDATE submissions SET score=?,feedback=? WHERE id=?",(score,feedback or None,submission_id));db().commit();flash("Review saved.","success")
+    return redirect(url_for("assignment_detail",assignment_id=sub["assignment_id"]))
+
+@app.post("/progress/<int:chapter>")
+@login_required
+def mark_complete(chapter):
+    if g.user["role"] != "student" or chapter not in range(1,8): abort(403)
+    db().execute("INSERT OR IGNORE INTO progress(user_id,chapter) VALUES(?,?)",(g.user["id"],chapter));db().commit();flash("Chapter marked complete.","success")
+    return redirect(url_for("dashboard"))
+
+PRESENTATION = Path(__file__).resolve().parent / "Python Introduction - Presentation.html"
+
+SECTIONS = [
+    ("Python fundamentals", ["Introduction to Python Development", "Variables, Data Types and Operators", "Conditional Statements and Loops", "Python Data Structures", "Functions and Modular Programming", "Object-Oriented Programming", "File Handling, Exceptions and Python Environment"]),
+    ("Frontend development", ["HTML5 Fundamentals", "CSS3 and Tailwind CSS", "JavaScript Fundamentals"]),
+    ("Backend development", ["Flask Framework", "FastAPI Framework", "REST API Development and Integration", "Authentication and Backend Security"]),
+    ("Databases", ["SQL and Database Fundamentals", "SQLite, SQLAlchemy and Database Integration"]),
+    ("AI & LLM fundamentals", ["Introduction to Artificial Intelligence", "OpenAI API and AI Integration with Python", "Prompt Engineering and AI Application Design"]),
+    ("Advanced AI applications", ["AI Embeddings and Semantic Search", "Document Processing and RAG Architecture", "LangChain Framework", "AI Chatbots and Conversational Applications"]),
+    ("AI agents & automation", ["Introduction to AI Agents", "LangGraph and Agent Workflows", "AI Automation and External API Integration", "Multi-Agent Systems and Advanced AI Workflows"]),
+    ("Integration & deployment", ["Integrating Frontend, Backend and AI", "Testing, Security and Optimization", "Linux, Docker and Production Deployment"]),
+]
+
+@app.get("/")
+@login_required
+def home():
+    sections = []
+    number = 0
+    for title, names in SECTIONS:
+        lessons = []
+        for name in names:
+            number += 1
+            lessons.append({"number": number, "name": name, "available": number <= 7})
+        sections.append({"title": title, "lessons": lessons})
+    chapter = request.args.get("chapter", default=1, type=int)
+    if chapter not in range(1, 8):
+        chapter = 1
+    tool = request.args.get("tool") == "1"
+    game = chapter in (1, 7) and request.args.get("game") == "1"
+    names = ["Introduction to Python", "Variables, Data Types and Operators", "Conditional Statements and Loops"] + [CHAPTERS[i][0] for i in range(4,8)]
+    title = ("Build a Mini Racing Game" if chapter == 1 else "Build an Arcade Dodge Game") if game else names[chapter - 1]
+    frame_url = ("/tool" if chapter == 1 else f"/chapter-tool/{chapter}") if tool else ("/presentation" if chapter == 1 else f"/chapter/{chapter}")
+    if game:
+        frame_url = "/chapter-one-game" if chapter == 1 else "/fundamentals-game"
+    return render_template("course.html", sections=sections, selected=chapter, tool=tool, game=game, title=title, frame_url=frame_url)
+
+@app.get("/thank-you")
+@login_required
+def thank_you():
+    chapter = request.args.get("chapter", default=1, type=int)
+    if chapter not in range(1, 8):
+        chapter = 1
+    titles = ["Introduction to Python", "Variables, Data Types and Operators", "Conditional Statements and Loops"] + [CHAPTERS[i][0] for i in range(4,8)]
+    return render_template("thank_you.html", chapter=chapter, title=titles[chapter - 1])
+
+@app.get("/chapter/<int:number>")
+@login_required
+def chapter(number):
+    if number in CHAPTERS:
+        title, slides = CHAPTERS[number]
+        supplement_ids = {4:[21, 25, 26, 27, 28, 29, 30], 5:[10, 17, 18], 6:[14, 15], 7:[11, 12, 13, 16, 19, 20, 22, 23, 24, 31]}
+        supplements = [GROUPS[i] for i in supplement_ids[number]]
+        return render_template("extended_chapter.html", number=number, title=title, slides=slides, supplements=supplements)
+    if number not in (2, 3):
+        return "Chapter not found", 404
+    return render_template("chapters.html", number=number)
+
+@app.get("/chapter-tool/<int:number>")
+@login_required
+def chapter_tool(number):
+    if number in CHAPTERS:
+        return render_template("extended_tool.html", number=number)
+    if number not in (2, 3):
+        return "Tool not found", 404
+    return render_template("chapter_tool.html", number=number)
+
+@app.get("/fundamentals-game")
+@login_required
+def fundamentals_game():
+    return render_template("fundamentals_game.html")
+
+@app.get("/chapter-one-game")
+@login_required
+def chapter_one_game():
+    return render_template("chapter_one_game.html")
+
+@app.get("/tool")
+@login_required
+def tool():
+    return render_template("tool.html")
+
+@app.get("/presentation")
+@login_required
+def presentation():
+    return send_file(PRESENTATION, mimetype="text/html")
+
+init_db()
+from management import setup as setup_management
+setup_management(app, db, login_required, teacher_required)
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=3090, debug=False)

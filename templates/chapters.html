@@ -1,0 +1,239 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Python chapter</title><style>*{box-sizing:border-box}body{margin:0;font:18px/1.5 Arial,sans-serif;color:#263b4b;background:white}.slide{display:none;padding:5vh 7vw 80px;height:100dvh;overflow:auto}.slide.active{display:block}.brand{font-size:13px;font-weight:bold;color:#3d718f;border-bottom:2px solid #286c98;padding-bottom:14px}.tag{font-size:13px;color:#668092;margin-top:30px;text-transform:uppercase}h1,h2{color:#174d75;line-height:1.1}h1{font-size:clamp(36px,4vw,60px)}h2{font-size:clamp(30px,3.5vw,50px)}p,li{max-width:900px}li{margin:10px 0}pre{background:#f2f6f9;border:1px solid #d3e1e9;padding:18px;white-space:pre-wrap;font:clamp(14px,1.5vw,19px)/1.6 Consolas,monospace;color:#243a49}.note{border-left:4px solid #2d7dab;background:#eef6fa;padding:12px 16px;color:#3d586b}.footer{position:fixed;bottom:0;background:#edf2f5;border-top:1px solid #cedce5;width:100%;height:62px;display:flex;align-items:center;justify-content:flex-end;gap:15px;padding:0 6vw}.footer button,.go{background:#236d9c;color:white;border:0;border-radius:4px;padding:10px 16px;cursor:pointer}.footer button:disabled{opacity:.4}.go{font-size:16px}details{color:#285b7d;cursor:pointer}.slide h1,.slide h2{font-size:clamp(38px,4.2vw,64px);font-weight:700;line-height:1.12;margin:18px 0;color:#174d75}@media(max-width:750px){.slide h1,.slide h2{font-size:clamp(32px,8vw,44px)}}.module-title{font-size:clamp(22px,2.2vw,32px);font-weight:700;color:#174d75;line-height:1.15;margin-bottom:8px}.slide h1,.slide h2{font-size:clamp(32px,3.5vw,50px)}@media(max-width:750px){.module-title{font-size:20px}}.index-tree{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 28px;margin-top:20px;max-width:1050px}.tree-group{border-left:3px solid #2c78a7;padding:8px 16px;background:#f2f7fa;font-size:16px}.tree-group strong{color:#174d75;font-size:18px}.tree-group ul{margin:7px 0 0;padding-left:20px;color:#435d6e}.tree-group li{margin:3px 0}@media(max-width:700px){.index-tree{grid-template-columns:1fr}}.compare{width:100%;max-width:1150px;border-collapse:collapse;font-size:clamp(13px,1.2vw,16px)}.compare th,.compare td{border:1px solid #d0dfe8;text-align:left;padding:7px 11px;vertical-align:top}.compare th{background:#e3eff6;color:#174d75}.compare tr:nth-child(even){background:#f7fafc}.compare code{font-size:.94em}.fstring-block{max-width:1150px;margin-top:18px;border:1px solid #b7d5e4;background:#f3f9fc;border-radius:4px;padding:14px 18px}.fstring-block h3{margin:0;color:#174d75;font-size:20px}.fstring-block pre{background:white;margin:10px 0;padding:12px}.fstring-block p{margin:8px 0;font-size:15px}</style></head><body>
+{% if number == 2 %}
+<section class="slide"><div class="brand">FUTURE ACCESS / PYTHON FUNDAMENTALS</div><div class="tag">Module 02</div><h1>Variables, Data Types and Operators</h1><p>How can a program remember information and turn it into something useful. Let’s build a contact card.</p><div class="note">You’ll learn to store values, calculate, compare, read input and format output.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / LESSON INDEX</div><h2>Today's index</h2><div class="index-tree"><div class="tree-group"><strong>Variables</strong><ul><li>Assignment and naming</li><li>Updating values</li></ul></div><div class="tree-group"><strong>Data types</strong><ul><li>Strings, integers, floats and booleans</li><li>Collections and other built-in types</li><li>Type inspection and conversion</li></ul></div><div class="tree-group"><strong>Operators</strong><ul><li>Arithmetic and assignment</li><li>Comparison, logical, membership and identity</li></ul></div><div class="tree-group"><strong>Input and output</strong><ul><li>Reading and cleaning input</li><li>Formatting with f-strings and handling errors</li></ul></div><div class="tree-group"><strong>Practice</strong><ul><li>Real-life examples</li><li>Contact card tool</li></ul></div></div></section>
+<section class="slide"><div class="brand">MODULE 02 / VARIABLES</div><h2>Give a value a name</h2><p>A variable is a name that refers to a value. You can update the name as your program runs.</p><pre>lesson_count = 1
+lesson_count = lesson_count + 1
+print(lesson_count)  # 2</pre><p class="note">Python evaluates the right side before assigning the result. Use clear names such as <code>contact_name</code>; names are case-sensitive.</p></section>
+<section class="slide"><div class="brand">MODULE 02 / DATA TYPES</div><h2>Differences Between Data Types</h2><p>Choose a type based on what the value represents and how you need to use it.</p><table class="compare"><thead><tr><th>Type</th><th>What it stores</th><th>Example and use</th></tr></thead><tbody><tr><td><code>str</code></td><td>Text</td><td><code>"01234"</code> ? a phone or ID retains leading zeroes</td></tr><tr><td><code>int</code></td><td>Whole number</td><td><code>24</code> ? a count of contacts</td></tr><tr><td><code>float</code></td><td>Floating-point number</td><td><code>1.5</code> ? measured study hours</td></tr><tr><td><code>bool</code></td><td><code>True</code> or <code>False</code></td><td><code>True</code> ? whether a contact is a favourite</td></tr><tr><td><code>list</code></td><td>Ordered, changeable collection; duplicates allowed</td><td><code>["milk", "milk"]</code> ? shopping items</td></tr><tr><td><code>tuple</code></td><td>Ordered, unchangeable collection; duplicates allowed</td><td><code>(10, 20)</code> ? coordinates</td></tr><tr><td><code>set</code></td><td>Unordered collection of unique values</td><td><code>{"python", "web"}</code> ? unique tags</td></tr><tr><td><code>dict</code></td><td>Changeable mapping of unique keys to values</td><td><code>{"name": "Priya"}</code> ? a contact record</td></tr></tbody></table><p class="note">Other built-in types include <code>range</code>, <code>frozenset</code>, <code>complex</code>, binary types and <code>NoneType</code>.</p></section>
+<section class="slide"><div class="brand">MODULE 02 / OPERATORS</div><h2>Calculate and compare</h2><pre>5 + 2  # 7       5 / 2   # 2.5
+5 // 2 # 2       5 % 2   # 1 remainder
+5 ** 2 # 25      7 >= 7  # True</pre><p>Use <code>=</code> to assign and <code>==</code> to compare. Other comparisons include <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code>.</p><p class="note">Predict: <code>(2 + 3) * 4</code> is 20, while <code>2 + 3 * 4</code> is 14.</p></section>
+<section class="slide"><div class="brand">MODULE 02 / INPUT</div><h2>Read, clean and convert</h2><pre>raw = input("Practice minutes: ") # input returns text
+minutes = int(raw)
+answer = input("Favourite. ").strip().lower()
+is_favourite = answer == "yes"
+print(f"Practice time: {minutes / 60:.2f} hours")</pre><p>Use <code>int()</code> for whole-number text and <code>float()</code> for decimals. Invalid numeric text raises <code>ValueError</code>.</p></section>
+
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Names and assignment</div><h2>Choose descriptive names</h2><pre>contact_name = &quot;Priya&quot;
+contact_name = &quot;Asha&quot;
+print(contact_name)  # Asha</pre><p class="note">A shop can store a customer name in a variable. Use snake_case, avoid keywords, and remember names are case-sensitive.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Strings</div><h2>Strings: text values</h2><pre>phone = &quot;0123456789&quot;
+print(phone[0])       # 0
+print(&quot;Py&quot; + &quot;thon&quot;)  # Python</pre><p class="note">Keep identifiers such as phone numbers as strings, even when they contain digits.</p><div class="fstring-block"><h3>F-strings: insert values into text</h3><pre>name = "Priya"
+orders = 3
+message = f"Hello, {name}. You have {orders} orders."
+print(message)
+# Hello, Priya. You have 3 orders.</pre><p>Put <code>f</code> before the string and place variables or expressions inside braces.</p></div><details><summary>More string subtopics</summary><p>Slicing, joining, case conversion, whitespace removal, escape characters and formatting.</p><pre>text = "  Python  "
+print(text.strip().lower())
+print(text.strip()[1:4])  # yth
+print("a,b".split(","))</pre></details></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Integers and floats</div><h2>Integers and floats: numbers</h2><pre>count = 3          # int
+price = 19.5       # float
+total = count * price
+print(total)       # 58.5</pre><p class="note">For a shop: an integer can count items; a float can represent a measured weight. For money, Decimal avoids common floating-point rounding issues.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Booleans</div><h2>Booleans: true or false</h2><pre>is_favourite = True
+print(is_favourite)       # True
+print(7 &gt; 10)             # False</pre><p class="note">Boolean values are True and False, with capital letters.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Type inspection and conversion</div><h2>See and change a value type</h2><pre>raw = &quot;42&quot;
+print(type(raw).__name__)  # str
+number = int(raw)
+print(number + 1)         # 43</pre><p class="note">Conversion can fail: int(&quot;4.2&quot;) raises ValueError. Use float for decimal text.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Arithmetic operators</div><h2>Perform calculations</h2><pre>a, b = 11, 3
+print(a + b, a - b, a * b)
+print(a / b, a // b, a % b)
+print(a ** 2)  # 121</pre><p class="note">Division / produces a float; // gives floor division and % gives the remainder.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Assignment operators</div><h2>Update a value</h2><pre>points = 10
+points += 5   # points = points + 5
+points *= 2
+print(points)  # 30</pre><p class="note">Other augmented assignments include -=, /=, //= and %=.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Comparison operators</div><h2>Ask a question about values</h2><pre>age = 18
+print(age == 18)  # True
+print(age != 18)  # False
+print(age &gt;= 18)  # True</pre><p class="note">Comparisons return a Boolean. Use == for equality, not =.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Logical operators</div><h2>Combine conditions</h2><pre>age = 20
+has_ticket = True
+print(age &gt;= 18 and has_ticket)  # True
+print(not has_ticket)            # False</pre><p class="note">and requires both conditions; or requires at least one; not reverses a Boolean.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Membership operators</div><h2>Check whether a value is present</h2><pre>name = &quot;Python&quot;
+print(&quot;Py&quot; in name)       # True
+print(&quot;Java&quot; not in name) # True</pre><p class="note">in and not in test membership in a string or another collection.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Identity operators</div><h2>Check whether references point to the same object</h2><pre>a = None
+print(a is None)      # True
+print(a is not None)  # False</pre><p class="note">Use == to compare values; is checks object identity. is None is the usual None check.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Formatting strings</div><h2>Present information clearly</h2><pre>name = &quot;Priya&quot;
+hours = 1.5
+print(f&quot;{name}: {hours:.1f} hours&quot;)</pre><p class="note">The f before a string inserts expressions in braces; .1f shows one decimal place.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Input and errors</div><h2>Turn user input into useful data</h2><pre>raw = input(&quot;Minutes: &quot;).strip()
+try:
+    minutes = int(raw)
+    print(minutes / 60)
+except ValueError:
+    print(&quot;Enter a whole number&quot;)</pre><p class="note">input() returns a string. Validate and handle conversion errors.</p></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Numbers</div><h2>Integer and float values</h2><p>A whole count is an int; a measurement with a fractional part is commonly a float.</p><pre>count = 3
+weight = 1.5
+print(type(count).__name__)
+print(type(weight).__name__)</pre><div class="note">A shop may count 3 items and record a weight of 1.5 kilograms.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Conversion</div><h2>Convert a value carefully</h2><p>int and float convert valid numeric text. Invalid text raises ValueError.</p><pre>quantity = int(&quot;3&quot;)
+weight = float(&quot;1.5&quot;)
+print(quantity, weight)</pre><div class="note">A cashier can convert the quantity entered by a customer before calculating a bill.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Strings</div><h2>Slice a string</h2><p>A slice selects part of a string. The stop position is not included.</p><pre>reference = &quot;ORD2026&quot;
+print(reference[:3])  # ORD
+print(reference[-4:])  # 2026</pre><div class="note">Extract the first three characters of an order reference.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Strings</div><h2>Clean and modify text</h2><p>String methods return new strings because strings are immutable.</p><pre>name = &quot;  Asha  &quot;
+clean = name.strip().lower()
+print(clean)  # asha</pre><div class="note">Remove extra spaces and standardize a customer name for comparison.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Strings</div><h2>Combine text</h2><p>Use concatenation or an f-string to combine text and values.</p><pre>name = &quot;Asha&quot;
+items = 3
+print(f&quot;{name} ordered {items} items&quot;)</pre><div class="note">Create a readable label for a customer order.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Strings</div><h2>Escape characters</h2><p>Backslash sequences represent special characters such as newlines and quotation marks.</p><pre>print(&quot;RECEIPT\nThank you&quot;)
+print(&quot;She said: \&quot;Hello\&quot;&quot;)</pre><div class="note">Print a short receipt on two lines.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Strings</div><h2>Split and join</h2><p>split separates text into a list; join combines strings using a separator.</p><pre>raw = &quot;tea,milk,bread&quot;
+items = raw.split(&quot;,&quot;)
+print(&quot; / &quot;.join(items))</pre><div class="note">Turn a comma-separated shopping list into individual items.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Booleans</div><h2>Truth values</h2><p>False, zero, None and empty collections are false in a Boolean context; most other values are true.</p><pre>items = []
+print(bool(items))  # False
+print(bool([&quot;tea&quot;]))  # True</pre><div class="note">An empty shopping list can indicate that there is nothing to buy.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Operators</div><h2>Bitwise operators</h2><p>Bitwise operators work on the binary representation of integers.</p><pre>read_flag = 1
+permissions = 3
+print(permissions &amp; read_flag)  # 1</pre><div class="note">A small permission flag example uses AND to test whether a bit is present.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Operators</div><h2>Operator precedence</h2><p>Python applies multiplication before addition unless parentheses change the grouping.</p><pre>print(2 + 3 * 4)    # 14
+print((2 + 3) * 4)  # 20</pre><div class="note">A receipt applies a quantity to the unit price before adding a fixed fee.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Input</div><h2>Handle invalid input</h2><p>A conversion may raise ValueError when the entered text does not represent the expected number.</p><pre>try:
+    quantity = int(&quot;three&quot;)
+except ValueError:
+    print(&quot;Enter a whole number&quot;)</pre><div class="note">A quantity field should give a clear message when someone enters text.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PYTHON FUNDAMENTALS</div><div class="tag">Practice</div><h2>Compare text and numbers</h2><p>Adding strings joins them, while adding numbers performs arithmetic.</p><pre>print(&quot;10&quot; + &quot;5&quot;)       # 105
+print(int(&quot;10&quot;) + 5)   # 15</pre><div class="note">A product code should stay as text, but a quantity needs a numeric type.</div></section>
+<section class="slide"><div class="brand">MODULE 02 / PROJECT</div><h2>Make a contact card</h2><p>Collect a name, phone number, days since contact and favourite status. Keep the phone as text, convert days to an integer, and compare the cleaned answer to <code>"yes"</code>.</p><pre>name = input("Name: ").strip()
+phone = input("Phone: ").strip()
+days = int(input("Days since last contact: "))
+favourite = input("Favourite. ").strip().lower() == "yes"
+print(f"{name} | {phone} | {days} days | Favourite: {favourite}")</pre><p class="note">Try the tool below. It runs in the browser and demonstrates these ideas.</p><iframe title="Chapter tool" src="/chapter-tool/{{ number }}" style="width:100%;height:480px;border:1px solid #ccdbe5"></iframe></section>
+{% else %}
+<section class="slide"><div class="brand">FUTURE ACCESS / PYTHON FUNDAMENTALS</div><div class="tag">Module 03</div><h1>Conditional Statements and Loops</h1><p>How does a program make a decision—or repeat a task without copying the same instructions.</p><div class="note">We’ll build a study planner that chooses a recommendation and creates a daily schedule.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / LESSON INDEX</div><h2>Today's index</h2><div class="index-tree"><div class="tree-group"><strong>Conditions</strong><ul><li>Boolean expressions and comparisons</li><li>if, elif, else and nested decisions</li><li>Combining conditions</li></ul></div><div class="tree-group"><strong>Loops</strong><ul><li>For loops and range</li><li>While loops and do-while style</li><li>Nested loops</li></ul></div><div class="tree-group"><strong>Loop control</strong><ul><li>Break and continue</li><li>Boundaries and common mistakes</li></ul></div><div class="tree-group"><strong>Practice</strong><ul><li>Predict the output</li><li>Study planner tool</li></ul></div></div></section>
+<section class="slide"><div class="brand">MODULE 03 / CONDITIONS</div><h2>If Statement</h2><p>Imagine checking whether you have enough time to study today.</p><pre>minutes = 30
+if minutes >= 20:
+    print("Time for a study session!")</pre><p class="note">The indented block runs only when the condition is True. Indentation defines the block.</p></section>
+<section class="slide"><div class="brand">MODULE 03 / BRANCHES</div><h2>If, Elif and Else</h2><pre>minutes = 15
+if minutes >= 30:
+    print("Take a full lesson")
+elif minutes >= 10:
+    print("Try a short review")
+else:
+    print("Plan a session for later")</pre><p>Python checks branches in order and executes the first matching block. Combine conditions with <code>and</code>, <code>or</code> and <code>not</code>.</p><details><summary>Match and case</summary><p>Python 3.10 and later supports structural pattern matching for cases.</p><pre>status = "ready"
+match status:
+    case "ready": print("Start")
+    case _: print("Wait")</pre></details></section>
+<section class="slide"><div class="brand">MODULE 03 / FOR LOOPS</div><h2>For Loop</h2><p>A loop can create a plan for several days without writing a separate print statement for each one.</p><pre>for day in range(1, 4):
+    print(f"Day {day}: practice Python")
+# Day 1, Day 2, Day 3</pre><p class="note"><code>range(1, 4)</code> starts at 1 and stops before 4.</p></section>
+<section class="slide"><div class="brand">MODULE 03 / WHILE LOOPS</div><h2>While Loop</h2><pre>remaining = 3
+while remaining > 0:
+    print(remaining)
+    remaining -= 1
+print("Done!")</pre><p>Update the value so the condition can eventually become false. <code>break</code> exits a loop; <code>continue</code> skips to the next iteration.</p></section>
+
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Boolean expressions</div><h2>Conditions evaluate to True or False</h2><pre>temperature = 32
+print(temperature &gt; 30)  # True</pre><p class="note">Comparisons include ==, !=, &lt;, &lt;=, &gt; and &gt;=.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">if and indentation</div><h2>If Statement</h2><pre>score = 75
+if score &gt;= 50:
+    print(&quot;Passed&quot;)</pre><p class="note">Indent each statement in a block consistently, commonly with four spaces.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">if / else</div><h2>If and Else</h2><pre>age = 16
+if age &gt;= 18:
+    print(&quot;Adult&quot;)
+else:
+    print(&quot;Under 18&quot;)</pre><p class="note">Exactly one of these two blocks runs.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">elif chains</div><h2>Elif Statements</h2><pre>score = 72
+if score &gt;= 80:
+    print(&quot;Excellent&quot;)
+elif score &gt;= 50:
+    print(&quot;Passed&quot;)
+else:
+    print(&quot;Keep practicing&quot;)</pre><p class="note">Real life: select a grade or study recommendation. The first true condition wins; check more specific thresholds first.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Combining conditions</div><h2>Use and, or and not</h2><pre>minutes = 20
+is_weekend = True
+if minutes &gt;= 15 and is_weekend:
+    print(&quot;Practice today&quot;)</pre><p class="note">Parentheses can make combined conditions clearer.</p></section>
+<section class="slide"><div class="brand">MODULE 03 / LOOP TYPES</div><h2>Do-While Style Loop</h2><p>Python has no built-in do-while statement. Use <code>while True</code> and <code>break</code> to run the body at least once.</p><pre>while True:
+    answer = input("Type stop to finish: ").strip().lower()
+    if answer == "stop":
+        break
+    print("Try again")</pre><p class="note">Real-life example: a menu runs at least once and repeats until the user chooses to exit.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">for loops with lists</div><h2>For Loop</h2><pre>topics = [&quot;variables&quot;, &quot;loops&quot;, &quot;functions&quot;]
+for topic in topics:
+    print(topic)</pre><p class="note">Real life: a teacher can print each topic on a study list. Each iteration assigns the next item to the loop variable.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">range</div><h2>Range in For Loops</h2><pre>for day in range(1, 6, 2):
+    print(day)  # 1, 3, 5</pre><p class="note">range(start, stop, step) excludes the stop value.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">while loops</div><h2>While Loop</h2><pre>count = 3
+while count &gt; 0:
+    print(count)
+    count -= 1</pre><p class="note">Real life: count down the minutes left in a timer. Change the state inside the loop so it can stop.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">break</div><h2>Break Statement</h2><pre>for number in range(1, 10):
+    if number == 4:
+        break
+    print(number)  # 1, 2, 3</pre><p class="note">break exits the nearest enclosing loop.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">continue</div><h2>Continue Statement</h2><pre>for number in range(1, 5):
+    if number == 3:
+        continue
+    print(number)  # 1, 2, 4</pre><p class="note">continue moves to the next iteration, not out of the loop.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Nested loops</div><h2>Nested Loops</h2><pre>for day in range(1, 3):
+    for session in range(1, 3):
+        print(day, session)</pre><p class="note">The inner loop runs fully for each iteration of the outer loop.</p></section>
+<section class="slide"><div class="brand">PYTHON FUNDAMENTALS / LEARN BY EXAMPLE</div><div class="tag">Common loop mistakes</div><h2>Check the boundary and update</h2><pre>for n in range(3):
+    print(n)  # 0, 1, 2
+# 3 is excluded</pre><p class="note">Avoid off-by-one errors and infinite while loops. Test zero and boundary cases.</p></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">Decisions</div><h2>Boolean expressions</h2><p>A comparison produces True or False. A condition controls whether a block runs.</p><pre>balance = 100
+price = 80
+print(balance &gt;= price)  # True</pre><div class="note">A shop checks whether a customer has enough money before completing a sale.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">Decisions</div><h2>If and else in a real task</h2><p>Use if and else when exactly one of two actions should run.</p><pre>total = 650
+if total &gt;= 500:
+    print(&quot;Free delivery&quot;)
+else:
+    print(&quot;Delivery charge applies&quot;)</pre><div class="note">Offer free delivery when an order reaches the minimum amount.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">Decisions</div><h2>And, or and not</h2><p>Logical operators combine or reverse conditions.</p><pre>is_member = True
+total = 600
+if is_member and total &gt;= 500:
+    print(&quot;Discount applies&quot;)</pre><div class="note">Allow a discount when the customer is a member and the order meets the minimum.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">Decisions</div><h2>Nested if statements</h2><p>A decision inside another block can check a second condition after the first passes.</p><pre>in_stock = True
+paid = True
+if in_stock:
+    if paid:
+        print(&quot;Prepare order&quot;)</pre><div class="note">A shop first checks stock, then checks payment.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">Decisions</div><h2>The pass statement</h2><p>pass is a placeholder statement that does nothing. It can keep an intentionally empty block syntactically valid.</p><pre>return_requested = False
+if return_requested:
+    pass  # Return flow will be added later</pre><div class="note">Use it temporarily while designing a future return-handling branch.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">Decisions</div><h2>Match and case</h2><p>Python 3.10 and newer can select a case using structural pattern matching.</p><pre>status = &quot;ready&quot;
+match status:
+    case &quot;ready&quot;: print(&quot;Collect order&quot;)
+    case &quot;pending&quot;: print(&quot;Preparing&quot;)
+    case _: print(&quot;Unknown status&quot;)</pre><div class="note">Choose a response for an order status.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">For loops</div><h2>Loop over a sequence</h2><p>A for loop processes each value from an iterable in order.</p><pre>items = [&quot;tea&quot;, &quot;milk&quot;, &quot;bread&quot;]
+for item in items:
+    print(&quot;Buy&quot;, item)</pre><div class="note">Print each item on a shopping list.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">For loops</div><h2>Range boundaries</h2><p>range generates integers and excludes its stop value.</p><pre>for day in range(1, 4):
+    print(&quot;Day&quot;, day)</pre><div class="note">Number three daily practice sessions from 1 to 3.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">While loops</div><h2>Avoid an infinite loop</h2><p>A while loop needs a condition that can become false, or another exit such as break.</p><pre>remaining = 3
+while remaining &gt; 0:
+    print(remaining)
+    remaining -= 1</pre><div class="note">Count down a short timer.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">Loop control</div><h2>Break and continue</h2><p>break exits the current loop; continue skips the remaining statements for the current iteration.</p><pre>for quantity in [2, 0, 3]:
+    if quantity == 0:
+        continue
+    print(quantity)</pre><div class="note">Skip zero-quantity items before printing a restock list.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">Loop control</div><h2>Loop else</h2><p>A loop else block runs when the loop finishes without encountering break.</p><pre>for item in [&quot;tea&quot;, &quot;milk&quot;]:
+    if item == &quot;bread&quot;:
+        break
+else:
+    print(&quot;Bread not found&quot;)</pre><div class="note">A stock check can report when the requested item was not found.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PYTHON FUNDAMENTALS</div><div class="tag">Practice</div><h2>Predict an even-number filter</h2><p>The remainder operator can test divisibility. A remainder of zero means the number is divisible.</p><pre>for number in range(1, 6):
+    if number % 2 == 0:
+        print(number)</pre><div class="note">Run this before checking the result: the output is 2 and 4.</div></section>
+<section class="slide"><div class="brand">MODULE 03 / PROJECT</div><h2>Make a study planner</h2><p>Enter available minutes and the number of days. The planner chooses a study suggestion and repeats it across the schedule.</p><pre>minutes = 20
+days = 3
+activity = "Full lesson" if minutes >= 30 else "Short review"
+for day in range(1, days + 1):
+    print(f"Day {day}: {activity}")</pre><p class="note">The tool uses a third branch for sessions shorter than 10 minutes.</p><p class="note">Try the tool below. It runs in the browser and demonstrates these ideas.</p><iframe title="Chapter tool" src="/chapter-tool/{{ number }}" style="width:100%;height:480px;border:1px solid #ccdbe5"></iframe></section>
+{% endif %}
+<div class="footer"><button id="finishChapter" style="display:none" onclick="window.parent.location.href='/thank-you?chapter={{ number }}'">Finish chapter</button><button id="nextChapter" style="display:none" onclick="window.parent.location.href='/?chapter={{ number + 1 }}'">Next chapter</button><span id="count"></span><button id="prev">← Previous</button><button id="next">Next →</button></div><script>const slides=[...document.querySelectorAll('.slide')];let i=0;function show(n){i=Math.max(0,Math.min(n,slides.length-1));slides.forEach((s,j)=>s.classList.toggle('active',i===j));document.querySelector('#count').textContent=(i+1)+' / '+slides.length;document.querySelector('#nextChapter').style.display=i===slides.length-1?'inline-block':'none';document.querySelector('#finishChapter').style.display=i===slides.length-1?'inline-block':'none';document.querySelector('#prev').disabled=i===0;document.querySelector('#next').disabled=i===slides.length-1}document.querySelector('#prev').onclick=()=>show(i-1);document.querySelector('#next').onclick=()=>show(i+1);document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1)});function openTool(){window.parent.postMessage({type:'open-chapter-tool',number:{{ number }}},window.location.origin)}show(0)</script><script src="/static/lesson_editor.js"></script></body></html>

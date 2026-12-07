@@ -1,0 +1,51 @@
+# Future Access LMS — local setup
+
+The app currently runs locally at http://127.0.0.1:3090.
+
+```powershell
+cd D:\extras\nikhil\courses\python\courseapp
+python -m pip install -r requirements.txt
+python app.py
+```
+
+The first account registered is a teacher. Later self-registrations are students. Teachers can edit the course description, create class groups, create and manage student accounts, assign students to classes, publish assignments, grade submissions, and schedule classes, events and webinars. Students see class-specific sessions only if enrolled; sessions marked for all students are visible to all. Existing lessons and assignments are shared across students and are not yet restricted by class. Due dates are informational. Progress is self-reported.
+
+## Zoom setup
+
+The LMS supports existing HTTPS meeting links without a Zoom API connection. To create, update, start and cancel Zoom meetings from the teacher schedule, create and activate a Server-to-Server OAuth app in Zoom Marketplace. Set the Account ID, Client ID, Client Secret and host user ID as environment variables in the process that starts Flask:
+
+```powershell
+$env:ZOOM_ACCOUNT_ID = "your-account-id"
+$env:ZOOM_CLIENT_ID = "your-client-id"
+$env:ZOOM_CLIENT_SECRET = "your-client-secret"
+$env:ZOOM_HOST_ID = "your-host-user-id"
+python app.py
+```
+
+Use the appropriate account-level scopes in Zoom for creating, reading, updating and deleting meetings. Add the corresponding webinar scopes only if webinar creation is needed. Zoom webinars also require the appropriate host license. Select only the scopes required by the enabled features. Never commit credentials or put them into the browser. Creating or cancelling a Zoom session changes the real Zoom account when a teacher submits the corresponding form. The app does not currently receive Zoom webhooks, so changes made directly in Zoom will not automatically sync into the LMS. Check Zoom before retrying a failed request: a network failure may occur after Zoom has performed the action.
+
+## API
+
+The following read-only JSON endpoints use the signed-in LMS session and enforce its role and enrollment restrictions:
+
+- `GET /api/v1/course`
+- `GET /api/v1/schedule`
+- `GET /api/v1/assignments`
+- `GET /api/v1/progress`
+- `GET /api/v1/students` (teacher only)
+
+These endpoints are intended for the local application; they are not yet a standalone API-key or OAuth service. Mutations are currently performed through the LMS forms with CSRF tokens.
+
+## Data and deployment
+
+Accounts, assignments, submissions, progress, course details, classes, enrollment and events are stored in `lms.sqlite3`. Back it up together with `.session-key` while the app is stopped; keep both private. The built-in server binds to localhost only. This is not yet ready for public production hosting. Before deployment it needs a production server, HTTPS and secure cookies, a proper administration and permission model, password recovery, login throttling, backups, database migration planning, monitoring, and a security review. Zoom integration has been tested with mocked responses only, not against a real account. Course content, assignments and progress are currently single-course and shared across all students rather than separated by class. Notifications, attendance, recording management and automatic Zoom synchronization are not implemented. Homework attachments are stored under homework_uploads; back up that directory along with the database and session key. Before production use, add file scanning and a suitable storage and retention policy.
+
+## Homework and Python practice
+
+Students can submit text, code, or up to five attachments per assignment. Each attachment may be up to 5 MB and must use .py, .txt, .pdf, .docx, .zip or .ipynb. Adding a file or resubmitting preserves previous attachments but clears any existing grade and feedback. Only the submitting student and teachers can download those files.
+
+The Python editor uses the bundled Pyodide runtime in a disposable browser worker. Each run gets a fresh environment and stops after 30 seconds. Provide input lines in the editor for programs that call input(). Lesson examples include a Try this code button. Tkinter desktop windows and arbitrary server-installed packages are unavailable in this browser environment; files created during a run are temporary.
+
+## In-app Zoom calls
+
+For calls inside the LMS, create a Zoom General app with Meeting SDK enabled and allow the LMS origin in that app's domain allow list. Configure `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET` on the server in addition to the `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET`, and `ZOOM_HOST_ID` already used for API calls. The host-token endpoint needs the appropriate Zoom user-token scope; meeting and webinar read scopes are also required to retrieve the session information. Keep both secrets server-side and never commit them. The web meeting view uses Zoom-hosted SDK assets and requires browser internet access. Only Zoom sessions created through the LMS are supported in this view. Registration-required sessions, attendance syncing, and users joining as independently authenticated Zoom users are not yet supported. A real Zoom account, enabled SDK app, correct domain allow list, and meeting permissions are required for end-to-end testing. Zoom may require app review for external accounts. See https://developers.zoom.us/docs/meeting-sdk/get-credentials/ and https://developers.zoom.us/docs/meeting-sdk/auth/.

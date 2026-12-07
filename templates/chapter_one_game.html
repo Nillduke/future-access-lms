@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mini Racing Game</title><style>*{box-sizing:border-box}body{margin:0;color:#253c4e;font:17px/1.5 Arial;background:#fff}.slide{display:none;height:100dvh;overflow:auto;padding:4vh 7vw 85px}.slide.active{display:block}.brand{font-size:13px;font-weight:bold;color:#3d718f;border-bottom:2px solid #286c98;padding-bottom:14px}.tag{color:#658393;font-size:13px;margin-top:25px;text-transform:uppercase}h1,h2{color:#174d75;font-size:clamp(30px,3.4vw,48px);line-height:1.1}pre{background:#f2f6f9;border:1px solid #d3e1e9;padding:16px;white-space:pre-wrap;font:clamp(13px,1.25vw,17px)/1.5 Consolas,monospace}.note{border-left:4px solid #2d7dab;background:#eef6fa;padding:12px 16px}.footer{position:fixed;bottom:0;background:#edf2f5;border-top:1px solid #cedce5;width:100%;height:62px;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:0 6vw}button,a.btn{background:#236d9c;color:white;border:0;border-radius:4px;padding:10px 15px;cursor:pointer;text-decoration:none;font:600 14px Arial}button:disabled{opacity:.4}canvas{max-width:100%;border:1px solid #b4cad7;display:block;touch-action:none}.controls{display:flex;gap:10px;margin-top:12px}.small{font-size:14px;color:#607785}</style></head><body><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Project overview</div><h2>Build a Mini Racing Game</h2><p>Make a car race across the screen against a moving rival. Press the space bar to move your car.</p><div class="note">This project previews functions, event handling and conditions, which are explained further in later chapters.</div></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Step 1</div><h2>Create a game window</h2><p>Import Tkinter, create a window and add a canvas for drawing.</p><pre>import tkinter as tk
+root = tk.Tk()
+canvas = tk.Canvas(root, width=480, height=300)
+canvas.pack()</pre></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Step 2</div><h2>Draw the cars and finish line</h2><p>Use rectangles for the cars and a line for the finish.</p><pre>player = canvas.create_rectangle(30, 80, 70, 110, fill="blue")
+rival = canvas.create_rectangle(30, 190, 70, 220, fill="orange")</pre></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Step 3</div><h2>Move the player</h2><p>Bind the space bar to a function that moves the player across the canvas.</p><pre>def advance(event):
+    canvas.move(player, 12, 0)
+root.bind("&lt;space&gt;", advance)</pre></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Step 4</div><h2>Move the rival and decide the winner</h2><p>Schedule repeated rival movement with <code>root.after</code>. Compare each car?s position with the finish line and stop movement after a winner.</p></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Complete program</div><h2>Run your Python game</h2><p>Save this as <code>mini_race.py</code> and run it with Python on your computer. Scroll to see the complete code.</p><pre>import tkinter as tk
+
+root = tk.Tk()
+root.title(&quot;Mini Race&quot;)
+canvas = tk.Canvas(root, width=480, height=300, bg=&quot;#dceef4&quot;)
+canvas.pack()
+canvas.create_line(400, 20, 400, 280, fill=&quot;white&quot;, width=5, dash=(8, 8))
+player = canvas.create_rectangle(30, 80, 70, 110, fill=&quot;#1878a6&quot;)
+rival = canvas.create_rectangle(30, 190, 70, 220, fill=&quot;#e28b31&quot;)
+message = canvas.create_text(240, 30, text=&quot;Press SPACE to move your car&quot;)
+finished = False
+
+def advance(event):
+    global finished
+    if finished:
+        return
+    canvas.move(player, 12, 0)
+    if canvas.coords(player)[2] &gt;= 400:
+        finished = True
+        canvas.itemconfigure(message, text=&quot;You won the race&quot;)
+
+def rival_step():
+    global finished
+    if finished:
+        return
+    canvas.move(rival, 3, 0)
+    if canvas.coords(rival)[2] &gt;= 400:
+        finished = True
+        canvas.itemconfigure(message, text=&quot;Rival wins - try again&quot;)
+    else:
+        root.after(100, rival_step)
+
+root.bind(&quot;&lt;space&gt;&quot;, advance)
+root.after(100, rival_step)
+root.mainloop()
+</pre><div class="note">Tkinter normally comes with Python. It needs a graphical desktop to open the game window.</div></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Play and experiment</div><h2>Play the browser preview</h2><p>Use the buttons or keyboard controls. Select New game to restart.</p><canvas id="game" width="480" height="300" tabindex="0" aria-label="Game preview"></canvas><div class="controls"><button type="button" id="move">Move car</button><button type="button" id="reset">New game</button></div><p id="status" aria-live="polite"></p><p class="small">This interactive preview uses JavaScript. Run the Python program separately to create the desktop game.</p></section><div class="footer"><span id="count"></span><button id="prev">? Previous</button><button id="next">Next ?</button></div><script>const slides=[...document.querySelectorAll('.slide')];let current=0;function show(n){const previous=current;current=Math.max(0,Math.min(n,slides.length-1));if(current===slides.length-1&&previous!==current)reset();if(current!==slides.length-1&&previous===slides.length-1){finished=true;clearInterval(timer)}slides.forEach((s,i)=>s.classList.toggle('active',i===current));document.querySelector('#count').textContent=(current+1)+' / '+slides.length;document.querySelector('#prev').disabled=current===0;document.querySelector('#next').disabled=current===slides.length-1}document.querySelector('#prev').onclick=()=>show(current-1);document.querySelector('#next').onclick=()=>show(current+1);const ctx=document.querySelector('#game').getContext('2d'),status=document.querySelector('#status');let player,rival,finished,timer;function draw(){ctx.fillStyle='#dceef4';ctx.fillRect(0,0,480,300);ctx.strokeStyle='#fff';ctx.setLineDash([8,8]);ctx.beginPath();ctx.moveTo(400,20);ctx.lineTo(400,280);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#1878a6';ctx.fillRect(player,80,40,30);ctx.fillStyle='#e28b31';ctx.fillRect(rival,190,40,30)}function move(){if(finished)return;player+=12;if(player+40>=400){finished=true;status.textContent='You won the race.'}draw()}function reset(){clearInterval(timer);player=30;rival=30;finished=false;status.textContent='Press Space or use Move car.';draw();timer=setInterval(()=>{if(finished){clearInterval(timer);return}rival+=3;if(rival+40>=400){finished=true;status.textContent='Rival wins. Start a new game.'}draw()},100)}document.querySelector('#move').onclick=move;document.addEventListener('keydown',e=>{if(e.code==='Space'&&current===slides.length-1){e.preventDefault();move()}});document.querySelector('#reset').onclick=reset;show(0);</script></body></html>

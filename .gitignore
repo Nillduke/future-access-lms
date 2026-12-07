@@ -1,0 +1,12 @@
+﻿# Runtime data and credentials
+lms.sqlite3*
+*.db
+.session-key
+homework_uploads/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+*.pem
+*.key

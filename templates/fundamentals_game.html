@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arcade Dodge Game</title><style>*{box-sizing:border-box}body{margin:0;color:#253c4e;font:17px/1.5 Arial;background:#fff}.slide{display:none;height:100dvh;overflow:auto;padding:4vh 7vw 85px}.slide.active{display:block}.brand{font-size:13px;font-weight:bold;color:#3d718f;border-bottom:2px solid #286c98;padding-bottom:14px}.tag{color:#658393;font-size:13px;margin-top:25px;text-transform:uppercase}h1,h2{color:#174d75;font-size:clamp(30px,3.4vw,48px);line-height:1.1}pre{background:#f2f6f9;border:1px solid #d3e1e9;padding:16px;white-space:pre-wrap;font:clamp(13px,1.25vw,17px)/1.5 Consolas,monospace}.note{border-left:4px solid #2d7dab;background:#eef6fa;padding:12px 16px}.footer{position:fixed;bottom:0;background:#edf2f5;border-top:1px solid #cedce5;width:100%;height:62px;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:0 6vw}button,a.btn{background:#236d9c;color:white;border:0;border-radius:4px;padding:10px 15px;cursor:pointer;text-decoration:none;font:600 14px Arial}button:disabled{opacity:.4}canvas{max-width:100%;border:1px solid #b4cad7;display:block;touch-action:none}.controls{display:flex;gap:10px;margin-top:12px}.small{font-size:14px;color:#607785}</style></head><body><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Project overview</div><h2>Build an Arcade Dodge Game</h2><p>Move a player left and right to avoid a falling block. Each block avoided earns one point.</p><div class="note">This project applies classes, methods, variables, conditions, random choices and a repeating event loop.</div></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Step 1</div><h2>Design the game state</h2><p>The class stores the canvas, the player, a falling block, the score and whether the game is running.</p><pre>class DodgeGame:
+    def __init__(self, root):
+        self.root = root
+        self.score = 0
+        self.running = True</pre></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Step 2</div><h2>Draw the player and block</h2><p>Create rectangles on a Tkinter canvas and keep their identifiers as instance attributes.</p><pre>self.player = self.canvas.create_rectangle(220, 315, 260, 340, fill="cyan")
+self.block = self.canvas.create_rectangle(100, 0, 130, 30, fill="orange")</pre></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Step 3</div><h2>Add player controls</h2><p>Bind the left and right arrows to a method. Check boundaries before moving.</p><pre>root.bind("&lt;Left&gt;", lambda event: self.move(-20))
+root.bind("&lt;Right&gt;", lambda event: self.move(20))</pre></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Step 4</div><h2>Animate and detect collisions</h2><p>Move the block on each timed tick. Compare the rectangles to detect overlap and stop when they collide.</p></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Step 5</div><h2>Count points and restart blocks</h2><p>When a block leaves the screen, put it above the screen at a new random position and add one point.</p><pre>self.score += 1
+x = random.randint(0, 450)</pre></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Complete program</div><h2>Run your Python game</h2><p>Save this as <code>arcade_dodge.py</code> and run it with Python on your computer. Scroll to see the complete code.</p><pre>import random
+import tkinter as tk
+
+class DodgeGame:
+    def __init__(self, root):
+        self.root = root
+        self.canvas = tk.Canvas(root, width=480, height=360, bg=&quot;#16364c&quot;)
+        self.canvas.pack()
+        self.player = self.canvas.create_rectangle(220, 315, 260, 340, fill=&quot;#54c7e5&quot;)
+        self.block = self.canvas.create_rectangle(100, 0, 130, 30, fill=&quot;#f5b454&quot;)
+        self.score = 0
+        self.label = self.canvas.create_text(75, 20, fill=&quot;white&quot;, text=&quot;Score: 0&quot;)
+        self.running = True
+        root.bind(&quot;&lt;Left&gt;&quot;, lambda event: self.move(-20))
+        root.bind(&quot;&lt;Right&gt;&quot;, lambda event: self.move(20))
+        self.tick()
+
+    def move(self, amount):
+        x1, _, x2, _ = self.canvas.coords(self.player)
+        if 0 &lt;= x1 + amount and x2 + amount &lt;= 480:
+            self.canvas.move(self.player, amount, 0)
+
+    def tick(self):
+        if not self.running:
+            return
+        self.canvas.move(self.block, 0, 5)
+        x1, y1, x2, y2 = self.canvas.coords(self.block)
+        px1, py1, px2, py2 = self.canvas.coords(self.player)
+        if x1 &lt; px2 and x2 &gt; px1 and y1 &lt; py2 and y2 &gt; py1:
+            self.running = False
+            self.canvas.itemconfigure(self.label, text=f&quot;Game over - score: {self.score}&quot;)
+            return
+        if y1 &gt; 360:
+            x = random.randint(0, 450)
+            self.canvas.coords(self.block, x, -30, x + 30, 0)
+            self.score += 1
+            self.canvas.itemconfigure(self.label, text=f&quot;Score: {self.score}&quot;)
+        self.root.after(40, self.tick)
+
+root = tk.Tk()
+root.title(&quot;Arcade Dodge&quot;)
+DodgeGame(root)
+root.mainloop()
+</pre><div class="note">Tkinter normally comes with Python. It needs a graphical desktop to open the game window.</div></section><section class="slide"><div class="brand">PYTHON / GAME PROJECT</div><div class="tag">Play and experiment</div><h2>Play the browser preview</h2><p>Use the buttons or keyboard controls. Select New game to restart.</p><canvas id="game" width="480" height="300" tabindex="0" aria-label="Game preview"></canvas><div class="controls"><button type="button" id="left">Move left</button><button type="button" id="right">Move right</button><button type="button" id="reset">New game</button></div><p id="status" aria-live="polite"></p><p class="small">This interactive preview uses JavaScript. Run the Python program separately to create the desktop game.</p></section><div class="footer"><span id="count"></span><button id="prev">? Previous</button><button id="next">Next ?</button></div><script>const slides=[...document.querySelectorAll('.slide')];let current=0;function show(n){const previous=current;current=Math.max(0,Math.min(n,slides.length-1));if(current===slides.length-1&&previous!==current)reset();if(current!==slides.length-1&&previous===slides.length-1){finished=true;clearInterval(timer)}slides.forEach((s,i)=>s.classList.toggle('active',i===current));document.querySelector('#count').textContent=(current+1)+' / '+slides.length;document.querySelector('#prev').disabled=current===0;document.querySelector('#next').disabled=current===slides.length-1}document.querySelector('#prev').onclick=()=>show(current-1);document.querySelector('#next').onclick=()=>show(current+1);const ctx=document.querySelector('#game').getContext('2d'),status=document.querySelector('#status');let player,blockX,blockY,score,finished,timer;function draw(){ctx.fillStyle='#16364c';ctx.fillRect(0,0,480,300);ctx.fillStyle='#54c7e5';ctx.fillRect(player,260,40,25);ctx.fillStyle='#f5b454';ctx.fillRect(blockX,blockY,30,30)}function move(d){if(finished)return;player=Math.max(0,Math.min(440,player+d));draw()}function reset(){clearInterval(timer);player=220;blockX=100;blockY=0;score=0;finished=false;status.textContent='Avoid the falling block. Score: 0';draw();timer=setInterval(()=>{if(finished){clearInterval(timer);return}blockY+=5;if(blockX<player+40&&blockX+30>player&&blockY<285&&blockY+30>260){finished=true;status.textContent='Game over. Score: '+score}else if(blockY>300){blockX=Math.floor(Math.random()*451);blockY=-30;score++;status.textContent='Score: '+score}draw()},40)}document.querySelector('#left').onclick=()=>move(-20);document.querySelector('#right').onclick=()=>move(20);document.addEventListener('keydown',e=>{if(current!==slides.length-1)return;if(e.key==='ArrowLeft'){e.preventDefault();move(-20)}if(e.key==='ArrowRight'){e.preventDefault();move(20)}});document.querySelector('#reset').onclick=reset;show(0);</script></body></html>
