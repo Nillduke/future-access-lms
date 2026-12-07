@@ -73,8 +73,8 @@ def setup(app, db, login_required, teacher_required):
                 try:
                     db().execute("INSERT INTO users(name,username,password,role) VALUES(?,?,?,'student')",(name,username,generate_password_hash(password)));db().commit();flash('Student account created.','success');return redirect(url_for('management.students'))
                 except Exception as exc:
-                    import sqlite3
-                    if isinstance(exc,sqlite3.IntegrityError): flash('That username is already in use.','error')
+                    from database import IntegrityErrors
+                    if isinstance(exc,IntegrityErrors): flash('That username is already in use.','error')
                     else: raise
         students=db().execute("SELECT u.id,u.name,u.username,(SELECT COUNT(*) FROM enrollments e WHERE e.student_id=u.id) AS classes,(SELECT COUNT(*) FROM progress p WHERE p.user_id=u.id) AS chapters FROM users u WHERE u.role='student' ORDER BY u.name COLLATE NOCASE").fetchall()
         return render_template('manage_students.html',students=students)

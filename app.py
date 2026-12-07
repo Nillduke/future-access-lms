@@ -4,6 +4,8 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from functools import wraps
 import sqlite3
+import os
+from database import mysql_connection, init_mysql, IntegrityErrors
 import secrets
 import hmac
 import hashlib
@@ -23,9 +25,12 @@ DB = BASE / "lms.sqlite3"
 
 def db():
     if "db" not in g:
-        g.db = sqlite3.connect(DB)
-        g.db.row_factory = sqlite3.Row
-        g.db.execute("PRAGMA foreign_keys=ON")
+        if os.environ.get("MYSQL_DATABASE"):
+            g.db = mysql_connection()
+        else:
+            g.db = sqlite3.connect(DB)
+            g.db.row_factory = sqlite3.Row
+            g.db.execute("PRAGMA foreign_keys=ON")
     return g.db
 
 @app.teardown_appcontext
@@ -36,6 +41,9 @@ def close_db(error):
 
 def init_db():
     with app.app_context():
+        if os.environ.get("MYSQL_DATABASE"):
+            init_mysql(db())
+            return
         db().executescript("""
         CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')));
         CREATE TABLE IF NOT EXISTS assignments (id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, chapter INTEGER NOT NULL, due_date TEXT, created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -105,7 +113,7 @@ def register():
                 db().commit()
                 flash("Account created. Sign in to continue.", "success")
                 return redirect(url_for("login"))
-            except sqlite3.IntegrityError:
+            except IntegrityErrors:
                 flash("That username is already in use.", "error")
     return render_template("auth.html", register=True, first=first)
 
