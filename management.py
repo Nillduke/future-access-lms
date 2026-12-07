@@ -272,9 +272,9 @@ def setup(app, db, login_required, teacher_required, admin_required):
         if g.user['role']=='admin':
             rows=db().execute('SELECT id,title,description,chapter,due_date FROM assignments ORDER BY id DESC').fetchall()
         elif g.user['role']=='teacher':
-            rows=db().execute('SELECT id,title,description,chapter,due_date FROM assignments WHERE created_by=? ORDER BY id DESC',(g.user['id'],)).fetchall()
+            rows=db().execute('SELECT id,title,description,chapter,due_date FROM assignments a WHERE created_by=? AND EXISTS(SELECT 1 FROM assignment_courses ac JOIN course_memberships cm ON cm.course_id=ac.course_id WHERE ac.assignment_id=a.id AND cm.user_id=a.created_by) ORDER BY id DESC',(g.user['id'],)).fetchall()
         else:
-            rows=db().execute("SELECT a.id,a.title,a.description,a.chapter,a.due_date,s.submitted_at,s.score,s.feedback FROM assignments a LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=? WHERE EXISTS (SELECT 1 FROM course_memberships cm WHERE cm.course_id=1 AND cm.user_id=?) AND (EXISTS (SELECT 1 FROM admin_users ad WHERE ad.user_id=a.created_by) OR EXISTS (SELECT 1 FROM teacher_students ts WHERE ts.teacher_id=a.created_by AND ts.student_id=?)) ORDER BY a.id DESC",(g.user['id'],g.user['id'],g.user['id'])).fetchall()
+            rows=db().execute("SELECT a.id,a.title,a.description,a.chapter,a.due_date,s.submitted_at,s.score,s.feedback FROM assignments a LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=? WHERE EXISTS (SELECT 1 FROM assignment_courses ac JOIN course_memberships cm ON cm.course_id=ac.course_id WHERE ac.assignment_id=a.id AND cm.user_id=?) AND (EXISTS (SELECT 1 FROM admin_users ad WHERE ad.user_id=a.created_by) OR EXISTS (SELECT 1 FROM teacher_students ts WHERE ts.teacher_id=a.created_by AND ts.student_id=?)) ORDER BY a.id DESC",(g.user['id'],g.user['id'],g.user['id'])).fetchall()
         return jsonify(assignments=[dict(row) for row in rows])
 
     @bp.get('/api/v1/progress')

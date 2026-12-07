@@ -9,8 +9,9 @@ from content_features import init_content_tables
 from github_features import init_github_tables
 from timeline_features import init_timeline_tables, DEFAULTS
 from course_type_features import init_course_type_tables, DEFAULT_TYPES
+from course_library import init_course_library
 
-TABLES = ('users','courses','assignments','batches','enrollments','submissions','progress','homework_files','events','account_security','user_profiles','admin_users','course_memberships','teacher_students','smtp_settings','course_media','editor_settings','github_settings','timeline_options','course_timelines','course_type_options','course_types','batch_details')
+TABLES = ('users','courses','assignments','batches','enrollments','submissions','progress','homework_files','events','account_security','user_profiles','admin_users','course_memberships','teacher_students','smtp_settings','course_media','editor_settings','github_settings','timeline_options','course_timelines','course_type_options','course_types','batch_details','assignment_courses','course_lessons','course_lesson_progress')
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -27,6 +28,7 @@ def main():
         init_github_tables(target, True)
         init_timeline_tables(target, True, seed=False)
         init_course_type_tables(target, True, seed=False)
+        init_course_library(target, True, migrate=False)
         for table in TABLES:
             count = target.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
             if count and not (table == 'github_settings' and count == 1 and dict(target.execute('SELECT repository,branch,token FROM github_settings WHERE id=1').fetchone()) == {'repository':'Nillduke/future-access-lms','branch':'main','token':None}) and not (table == 'courses' and count == 1 and target.execute("SELECT title FROM courses WHERE id=1").fetchone() and target.execute("SELECT title FROM courses WHERE id=1").fetchone()['title'] == 'Python, Full-Stack Web Development and AI Engineering'):
@@ -44,6 +46,8 @@ def main():
             for row in cursor:
                 target.execute(query, row); count += 1
             print(table + ': ' + str(count))
+        if 'assignment_courses' not in source_tables:
+            target.execute('INSERT INTO assignment_courses(assignment_id,course_id) SELECT id,1 FROM assignments')
         if 'course_type_options' not in source_tables:
             for name in DEFAULT_TYPES: target.execute('INSERT INTO course_type_options(name) VALUES(?)',(name,))
         if 'timeline_options' not in source_tables:

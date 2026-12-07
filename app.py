@@ -50,6 +50,7 @@ def init_db():
             init_github_tables(db(), True)
             init_timeline_tables(db(), True)
             init_course_type_tables(db(), True)
+            init_course_library(db(), True)
             return
         db().executescript("""
         CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')));
@@ -70,6 +71,7 @@ def init_db():
         init_github_tables(db(), False)
         init_timeline_tables(db(), False)
         init_course_type_tables(db(), False)
+        init_course_library(db(), False)
         db().commit()
 
 def auth_version(password_hash, factor=""):
@@ -184,37 +186,41 @@ def dashboard():
     assigned_courses=db().execute('SELECT c.id,c.title,cmf.filename AS feature_image,t.quantity AS timeline_quantity,t.unit AS timeline_unit FROM courses c LEFT JOIN course_media cmf ON cmf.course_id=c.id LEFT JOIN course_timelines ct ON ct.course_id=c.id LEFT JOIN timeline_options t ON t.id=ct.timeline_id JOIN course_memberships m ON m.course_id=c.id WHERE m.user_id=? ORDER BY c.title',(g.user['id'],)).fetchall() if g.user['role']!='admin' else db().execute('SELECT c.id,c.title,cmf.filename AS feature_image,t.quantity AS timeline_quantity,t.unit AS timeline_unit FROM courses c LEFT JOIN course_media cmf ON cmf.course_id=c.id LEFT JOIN course_timelines ct ON ct.course_id=c.id LEFT JOIN timeline_options t ON t.id=ct.timeline_id ORDER BY c.title').fetchall()
     if g.user["role"] in ("teacher", "admin"):
         if g.user['role']=='admin': assignments=db().execute("SELECT a.*, (SELECT COUNT(*) FROM submissions s WHERE s.assignment_id=a.id) AS submitted FROM assignments a ORDER BY a.id DESC").fetchall()
-        else: assignments=db().execute("SELECT a.*, (SELECT COUNT(*) FROM submissions s JOIN teacher_students ts ON ts.student_id=s.student_id AND ts.teacher_id=? WHERE s.assignment_id=a.id) AS submitted FROM assignments a WHERE a.created_by=? ORDER BY a.id DESC",(g.user['id'],g.user['id'])).fetchall()
+        else: assignments=db().execute("SELECT a.*, (SELECT COUNT(*) FROM submissions s JOIN teacher_students ts ON ts.student_id=s.student_id AND ts.teacher_id=? WHERE s.assignment_id=a.id) AS submitted FROM assignments a WHERE a.created_by=? AND EXISTS(SELECT 1 FROM assignment_courses ac JOIN course_memberships cm ON cm.course_id=ac.course_id WHERE ac.assignment_id=a.id AND cm.user_id=a.created_by) ORDER BY a.id DESC",(g.user['id'],g.user['id'])).fetchall()
         count = db().execute("SELECT count(*) FROM users WHERE role='student'").fetchone()[0]
         return render_template("dashboard.html", assignments=assignments, student_count=count, assigned_courses=assigned_courses)
-    assignments = db().execute("SELECT a.*, s.id AS submission_id, s.score, s.feedback FROM assignments a LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=? WHERE EXISTS (SELECT 1 FROM course_memberships cm WHERE cm.course_id=1 AND cm.user_id=?) AND (EXISTS (SELECT 1 FROM admin_users ad WHERE ad.user_id=a.created_by) OR EXISTS (SELECT 1 FROM teacher_students ts WHERE ts.teacher_id=a.created_by AND ts.student_id=?)) ORDER BY a.id DESC", (g.user["id"],g.user["id"],g.user["id"])).fetchall()
+    assignments = db().execute("SELECT a.*, s.id AS submission_id, s.score, s.feedback FROM assignments a LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=? WHERE EXISTS (SELECT 1 FROM assignment_courses ac JOIN course_memberships cm ON cm.course_id=ac.course_id WHERE ac.assignment_id=a.id AND cm.user_id=?) AND (EXISTS (SELECT 1 FROM admin_users ad WHERE ad.user_id=a.created_by) OR EXISTS (SELECT 1 FROM teacher_students ts WHERE ts.teacher_id=a.created_by AND ts.student_id=?)) ORDER BY a.id DESC", (g.user["id"],g.user["id"],g.user["id"])).fetchall()
     progress = {r["chapter"] for r in db().execute("SELECT chapter FROM progress WHERE user_id=?",(g.user["id"],))}
     return render_template("dashboard.html", assignments=assignments, progress=progress, assigned_courses=assigned_courses)
 
 @app.route("/assignments/new", methods=["GET", "POST"])
 @teacher_required
-@python_course_required
 def assignment_new():
+    courses=db().execute("SELECT id,title FROM courses ORDER BY title").fetchall() if g.user["role"]=="admin" else db().execute("SELECT c.id,c.title FROM courses c JOIN course_memberships m ON m.course_id=c.id WHERE m.user_id=? ORDER BY c.title",(g.user["id"],)).fetchall()
     if request.method == "POST":
-        title=request.form.get("title","").strip(); description=clean_html(request.form.get("description","").strip()); due=request.form.get("due_date","").strip(); chapter=request.form.get("chapter",type=int)
+        title=request.form.get("title","").strip(); description=clean_html(request.form.get("description","").strip()); due=request.form.get("due_date","").strip(); chapter=request.form.get("chapter",type=int); course_id=request.form.get("course_id",default=1,type=int)
         try:
             if due: date.fromisoformat(due)
         except ValueError: due = "invalid"
-        if not title or len(title)>150 or not description or len(description)>10000 or chapter not in range(1,8) or due == "invalid":
+        valid_course=any(c["id"]==course_id for c in courses)
+        valid_chapter=(chapter in range(1,8)) if course_id==1 and chapter else bool(db().execute("SELECT 1 FROM course_lessons WHERE course_id=? AND number=?",(course_id,chapter)).fetchone())
+        if not title or len(title)>150 or not description or len(description)>10000 or not valid_course or not valid_chapter or due == "invalid":
             flash("Enter a title, instructions, an available chapter and a valid due date.", "error")
         else:
-            db().execute("INSERT INTO assignments(title,description,chapter,due_date,created_by) VALUES(?,?,?,?,?)",(title,description,chapter,due or None,g.user["id"]));db().commit()
+            assignment_id=db().execute("INSERT INTO assignments(title,description,chapter,due_date,created_by) VALUES(?,?,?,?,?)",(title,description,chapter,due or None,g.user["id"])).lastrowid
+            db().execute("INSERT INTO assignment_courses(assignment_id,course_id) VALUES(?,?)",(assignment_id,course_id));db().commit()
             flash("Assignment created.", "success");return redirect(url_for("dashboard"))
-    return render_template("assignment_form.html")
+    lessons=db().execute("SELECT course_id,number,title FROM course_lessons ORDER BY course_id,number").fetchall() if g.user["role"]=="admin" else db().execute("SELECT l.course_id,l.number,l.title FROM course_lessons l JOIN course_memberships cm ON cm.course_id=l.course_id WHERE cm.user_id=? ORDER BY l.course_id,l.number",(g.user["id"],)).fetchall()
+    return render_template("assignment_form.html",courses=courses,lessons=lessons)
 
 @app.route("/assignments/<int:assignment_id>", methods=["GET", "POST"])
 @login_required
 def assignment_detail(assignment_id):
-    a=db().execute("SELECT a.*, u.name AS teacher FROM assignments a JOIN users u ON u.id=a.created_by WHERE a.id=?",(assignment_id,)).fetchone()
+    a=db().execute("SELECT a.*, ac.course_id, c.title AS course_title, u.name AS teacher FROM assignments a JOIN assignment_courses ac ON ac.assignment_id=a.id JOIN courses c ON c.id=ac.course_id JOIN users u ON u.id=a.created_by WHERE a.id=?",(assignment_id,)).fetchone()
     if not a: abort(404)
     if g.user['role']=='teacher' and a['created_by']!=g.user['id']: abort(404)
     if g.user['role']=='student' and not db().execute("SELECT 1 FROM admin_users WHERE user_id=? UNION SELECT 1 FROM teacher_students WHERE teacher_id=? AND student_id=?",(a['created_by'],a['created_by'],g.user['id'])).fetchone(): abort(404)
-    if g.user['role']!='admin' and not db().execute('SELECT 1 FROM course_memberships WHERE course_id=1 AND user_id=?',(g.user['id'],)).fetchone(): abort(403)
+    if not can_access(db(),a['course_id']): abort(403)
     if request.method == "POST":
         if g.user["role"] != "student": abort(403)
         answer=request.form.get("answer","").strip()
@@ -267,8 +273,9 @@ def assignment_detail(assignment_id):
 @app.get("/homework/<int:file_id>")
 @login_required
 def download_homework(file_id):
-    item=db().execute("SELECT f.*,s.student_id,a.created_by FROM homework_files f JOIN submissions s ON s.id=f.submission_id JOIN assignments a ON a.id=s.assignment_id WHERE f.id=?",(file_id,)).fetchone()
+    item=db().execute("SELECT f.*,s.student_id,a.created_by,ac.course_id FROM homework_files f JOIN submissions s ON s.id=f.submission_id JOIN assignments a ON a.id=s.assignment_id JOIN assignment_courses ac ON ac.assignment_id=a.id WHERE f.id=?",(file_id,)).fetchone()
     if not item or (g.user["role"] not in ("teacher", "admin") and item["student_id"] != g.user["id"]): abort(404)
+    if not can_access(db(),item['course_id']): abort(404)
     if g.user['role']=='teacher' and (item['created_by']!=g.user['id'] or not db().execute('SELECT 1 FROM teacher_students WHERE teacher_id=? AND student_id=?',(g.user['id'],item['student_id'])).fetchone()): abort(404)
     folder=(BASE / "homework_uploads").resolve()
     path=(folder / item["stored_name"]).resolve()
@@ -288,6 +295,8 @@ def editor():
 def review_submission(submission_id):
     sub=db().execute("SELECT * FROM submissions WHERE id=?",(submission_id,)).fetchone()
     if not sub: abort(404)
+    course=db().execute('SELECT course_id FROM assignment_courses WHERE assignment_id=?',(sub['assignment_id'],)).fetchone()
+    if not course or not can_access(db(),course['course_id']): abort(404)
     if g.user['role']=='teacher' and not db().execute('SELECT 1 FROM teacher_students ts JOIN assignments a ON a.id=? AND a.created_by=ts.teacher_id WHERE ts.teacher_id=? AND ts.student_id=?',(sub['assignment_id'],g.user['id'],sub['student_id'])).fetchone(): abort(404)
     raw=request.form.get("score","").strip();feedback=clean_html(request.form.get("feedback","").strip())
     try: score=int(raw) if raw else None
@@ -393,6 +402,7 @@ def presentation():
 
 from timeline_features import init_timeline_tables, register_timeline_routes
 from course_type_features import init_course_type_tables, register_course_type_routes
+from course_library import init_course_library, register_course_library, can_access
 from github_features import init_github_tables, register_github_routes
 from content_features import init_content_tables, register_content, clean_html
 from mail_features import init_mail_tables, register_mail_routes
@@ -409,6 +419,7 @@ register_content(app, db, login_required, teacher_required, admin_required)
 register_github_routes(app, db, admin_required)
 register_timeline_routes(app, db, admin_required)
 register_course_type_routes(app, db, admin_required)
+register_course_library(app, db, login_required, admin_required)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=3090, debug=False)
