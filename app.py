@@ -45,6 +45,7 @@ def init_db():
             init_mysql(db())
             init_security_tables(db(), True)
             init_admin_tables(db(), True)
+            init_mail_tables(db(), True)
             return
         db().executescript("""
         CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')));
@@ -60,6 +61,7 @@ def init_db():
         """)
         init_security_tables(db(), False)
         init_admin_tables(db(), False)
+        init_mail_tables(db(), False)
         db().commit()
 
 def auth_version(password_hash, factor=""):
@@ -380,6 +382,7 @@ def tool():
 def presentation():
     return send_file(PRESENTATION, mimetype="text/html")
 
+from mail_features import init_mail_tables, register_mail_routes
 from admin_features import init_admin_tables, register_admin_routes
 from security_features import init_security_tables, security_record, record_failure, clear_failures, complete_login, register_security_routes
 import time
@@ -388,6 +391,7 @@ register_security_routes(app, db, login_required, auth_version)
 from management import setup as setup_management
 setup_management(app, db, login_required, teacher_required, admin_required)
 register_admin_routes(app, db, admin_required)
+register_mail_routes(app, db, admin_required)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=3090, debug=False)
