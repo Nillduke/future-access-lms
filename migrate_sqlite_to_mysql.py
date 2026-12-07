@@ -3,8 +3,9 @@ import argparse
 import sqlite3
 from database import mysql_connection, init_mysql
 from security_features import init_security_tables
+from admin_features import init_admin_tables
 
-TABLES = ('users','courses','assignments','batches','enrollments','submissions','progress','homework_files','events','account_security','user_profiles')
+TABLES = ('users','courses','assignments','batches','enrollments','submissions','progress','homework_files','events','account_security','user_profiles','admin_users','course_memberships','teacher_students')
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -15,6 +16,7 @@ def main():
     try:
         init_mysql(target)
         init_security_tables(target, True)
+        init_admin_tables(target, True)
         for table in TABLES:
             count = target.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
             if count and not (table == 'courses' and count == 1 and target.execute("SELECT title FROM courses WHERE id=1").fetchone() and target.execute("SELECT title FROM courses WHERE id=1").fetchone()['title'] == 'Python, Full-Stack Web Development and AI Engineering'):
@@ -31,6 +33,10 @@ def main():
             for row in cursor:
                 target.execute(query, row); count += 1
             print(table + ': ' + str(count))
+        if 'admin_users' not in source_tables:
+            target.execute("INSERT OR IGNORE INTO admin_users(user_id) SELECT id FROM users WHERE role='teacher' ORDER BY id LIMIT 1")
+        if 'course_memberships' not in source_tables:
+            target.execute('INSERT OR IGNORE INTO course_memberships(course_id,user_id) SELECT 1,id FROM users')
         target.commit()
     except Exception:
         target.rollback()

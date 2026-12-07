@@ -44,6 +44,7 @@ def init_db():
         if os.environ.get("MYSQL_DATABASE"):
             init_mysql(db())
             init_security_tables(db(), True)
+            init_admin_tables(db(), True)
             return
         db().executescript("""
         CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')));
@@ -58,6 +59,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('class','event','webinar')), description TEXT NOT NULL DEFAULT '', batch_id INTEGER REFERENCES batches(id), start_utc TEXT NOT NULL, timezone TEXT NOT NULL, duration INTEGER NOT NULL, provider TEXT NOT NULL CHECK(provider IN ('manual','zoom')), join_url TEXT, zoom_id TEXT, status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','cancelled')), created_by INTEGER NOT NULL REFERENCES users(id));
         """)
         init_security_tables(db(), False)
+        init_admin_tables(db(), False)
         db().commit()
 
 def auth_version(password_hash, factor=""):
@@ -71,6 +73,7 @@ def security():
         factor = security_record(account["id"])["secret"] or "" if account else ""
         if account and hmac.compare_digest(session.get("auth_version", ""), auth_version(account["password"], factor)):
             g.user = {key: account[key] for key in ("id", "name", "username", "role")}
+            if db().execute("SELECT user_id FROM admin_users WHERE user_id=?",(account["id"],)).fetchone(): g.user["role"] = "admin"
         else:
             session.clear()
     if "csrf" not in session:
@@ -95,14 +98,32 @@ def teacher_required(fn):
     @wraps(fn)
     @login_required
     def wrapped(*args, **kwargs):
-        if g.user["role"] != "teacher": abort(403)
+        if g.user["role"] not in ("teacher", "admin"): abort(403)
+        return fn(*args, **kwargs)
+    return wrapped
+
+def admin_required(fn):
+    @wraps(fn)
+    @login_required
+    def wrapped(*args, **kwargs):
+        if g.user['role'] != 'admin': abort(403)
+        return fn(*args, **kwargs)
+    return wrapped
+
+def python_course_required(fn):
+    @wraps(fn)
+    @login_required
+    def wrapped(*args, **kwargs):
+        if g.user['role'] != 'admin' and not db().execute('SELECT 1 FROM course_memberships WHERE course_id=1 AND user_id=?',(g.user['id'],)).fetchone():
+            abort(403, 'Ask an administrator to assign you to the Python course.')
         return fn(*args, **kwargs)
     return wrapped
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if g.user: return redirect(url_for("dashboard"))
-    first = db().execute("SELECT count(*) FROM users WHERE role='teacher'").fetchone()[0] == 0
+    first = db().execute("SELECT count(*) FROM users").fetchone()[0] == 0
+    if not first: abort(403)
     if request.method == "POST":
         name = request.form.get("name", "").strip()
         username = request.form.get("username", "").strip()
@@ -113,8 +134,9 @@ def register():
             try:
                 role = "teacher" if first else "student"
                 db().execute("INSERT INTO users(name,username,password,role) VALUES(?,?,?,?)", (name,username,generate_password_hash(password),role))
-                db().commit()
-                flash("Account created. Sign in to continue.", "success")
+                uid = db().execute("SELECT id FROM users WHERE username=?",(username,)).fetchone()["id"]
+                db().execute("INSERT INTO admin_users(user_id) VALUES(?)",(uid,)); db().commit()
+                flash("Administrator account created. Sign in to continue.", "success")
                 return redirect(url_for("login"))
             except IntegrityErrors:
                 flash("That username is already in use.", "error")
@@ -139,7 +161,7 @@ def login():
                 return redirect(url_for("dashboard"))
             record_failure(account["id"])
         flash("Invalid username or password.", "error")
-    first = db().execute("SELECT count(*) FROM users WHERE role='teacher'").fetchone()[0] == 0
+    first = db().execute("SELECT count(*) FROM users").fetchone()[0] == 0
     return render_template("auth.html", register=False, first=first)
 
 @app.post("/logout")
@@ -149,7 +171,7 @@ def logout():
     return redirect(url_for("login"))
 
 @app.get("/python-library")
-@login_required
+@python_course_required
 def python_library():
     query = request.args.get("q", "").strip()[:100]
     groups = []
@@ -163,7 +185,7 @@ def python_library():
     return render_template("python_library.html", groups=groups, query=query, count=sum(len(g["topics"]) for g in groups))
 
 @app.get("/python-library/<int:group_id>")
-@login_required
+@python_course_required
 def python_group(group_id):
     if group_id < 0 or group_id >= len(GROUPS): abort(404)
     title, summary, code, topics = GROUPS[group_id]
@@ -172,16 +194,19 @@ def python_group(group_id):
 @app.get("/dashboard")
 @login_required
 def dashboard():
-    if g.user["role"] == "teacher":
-        assignments = db().execute("SELECT a.*, (SELECT COUNT(*) FROM submissions s WHERE s.assignment_id=a.id) AS submitted FROM assignments a ORDER BY a.id DESC").fetchall()
+    assigned_courses=db().execute('SELECT c.id,c.title FROM courses c JOIN course_memberships m ON m.course_id=c.id WHERE m.user_id=? ORDER BY c.title',(g.user['id'],)).fetchall() if g.user['role']!='admin' else db().execute('SELECT id,title FROM courses ORDER BY title').fetchall()
+    if g.user["role"] in ("teacher", "admin"):
+        if g.user['role']=='admin': assignments=db().execute("SELECT a.*, (SELECT COUNT(*) FROM submissions s WHERE s.assignment_id=a.id) AS submitted FROM assignments a ORDER BY a.id DESC").fetchall()
+        else: assignments=db().execute("SELECT a.*, (SELECT COUNT(*) FROM submissions s JOIN teacher_students ts ON ts.student_id=s.student_id AND ts.teacher_id=? WHERE s.assignment_id=a.id) AS submitted FROM assignments a WHERE a.created_by=? ORDER BY a.id DESC",(g.user['id'],g.user['id'])).fetchall()
         count = db().execute("SELECT count(*) FROM users WHERE role='student'").fetchone()[0]
-        return render_template("dashboard.html", assignments=assignments, student_count=count)
-    assignments = db().execute("SELECT a.*, s.id AS submission_id, s.score, s.feedback FROM assignments a LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=? ORDER BY a.id DESC", (g.user["id"],)).fetchall()
+        return render_template("dashboard.html", assignments=assignments, student_count=count, assigned_courses=assigned_courses)
+    assignments = db().execute("SELECT a.*, s.id AS submission_id, s.score, s.feedback FROM assignments a LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=? WHERE EXISTS (SELECT 1 FROM course_memberships cm WHERE cm.course_id=1 AND cm.user_id=?) AND (EXISTS (SELECT 1 FROM admin_users ad WHERE ad.user_id=a.created_by) OR EXISTS (SELECT 1 FROM teacher_students ts WHERE ts.teacher_id=a.created_by AND ts.student_id=?)) ORDER BY a.id DESC", (g.user["id"],g.user["id"],g.user["id"])).fetchall()
     progress = {r["chapter"] for r in db().execute("SELECT chapter FROM progress WHERE user_id=?",(g.user["id"],))}
-    return render_template("dashboard.html", assignments=assignments, progress=progress)
+    return render_template("dashboard.html", assignments=assignments, progress=progress, assigned_courses=assigned_courses)
 
 @app.route("/assignments/new", methods=["GET", "POST"])
 @teacher_required
+@python_course_required
 def assignment_new():
     if request.method == "POST":
         title=request.form.get("title","").strip(); description=request.form.get("description","").strip(); due=request.form.get("due_date","").strip(); chapter=request.form.get("chapter",type=int)
@@ -200,6 +225,9 @@ def assignment_new():
 def assignment_detail(assignment_id):
     a=db().execute("SELECT a.*, u.name AS teacher FROM assignments a JOIN users u ON u.id=a.created_by WHERE a.id=?",(assignment_id,)).fetchone()
     if not a: abort(404)
+    if g.user['role']=='teacher' and a['created_by']!=g.user['id']: abort(404)
+    if g.user['role']=='student' and not db().execute("SELECT 1 FROM admin_users WHERE user_id=? UNION SELECT 1 FROM teacher_students WHERE teacher_id=? AND student_id=?",(a['created_by'],a['created_by'],g.user['id'])).fetchone(): abort(404)
+    if g.user['role']!='admin' and not db().execute('SELECT 1 FROM course_memberships WHERE course_id=1 AND user_id=?',(g.user['id'],)).fetchone(): abort(403)
     if request.method == "POST":
         if g.user["role"] != "student": abort(403)
         answer=request.form.get("answer","").strip()
@@ -240,8 +268,9 @@ def assignment_detail(assignment_id):
                     raise
                 flash("Submission saved. Previous files remain attached; resubmission clears the earlier review.","success")
                 return redirect(url_for("assignment_detail",assignment_id=assignment_id))
-    if g.user["role"] == "teacher":
-        submissions=db().execute("SELECT s.*,u.name AS student FROM submissions s JOIN users u ON u.id=s.student_id WHERE assignment_id=? ORDER BY s.submitted_at DESC",(assignment_id,)).fetchall()
+    if g.user["role"] in ("teacher", "admin"):
+        if g.user['role']=='admin': submissions=db().execute("SELECT s.*,u.name AS student FROM submissions s JOIN users u ON u.id=s.student_id WHERE assignment_id=? ORDER BY s.submitted_at DESC",(assignment_id,)).fetchall()
+        else: submissions=db().execute("SELECT s.*,u.name AS student FROM submissions s JOIN users u ON u.id=s.student_id JOIN teacher_students ts ON ts.student_id=s.student_id AND ts.teacher_id=? WHERE assignment_id=? ORDER BY s.submitted_at DESC",(g.user['id'],assignment_id)).fetchall()
         files=db().execute("SELECT f.* FROM homework_files f JOIN submissions s ON s.id=f.submission_id WHERE s.assignment_id=? ORDER BY f.uploaded_at",(assignment_id,)).fetchall()
         return render_template("assignment_detail.html", assignment=a, submissions=submissions, files=files)
     submission=db().execute("SELECT * FROM submissions WHERE assignment_id=? AND student_id=?",(assignment_id,g.user["id"])).fetchone()
@@ -251,8 +280,9 @@ def assignment_detail(assignment_id):
 @app.get("/homework/<int:file_id>")
 @login_required
 def download_homework(file_id):
-    item=db().execute("SELECT f.*,s.student_id FROM homework_files f JOIN submissions s ON s.id=f.submission_id WHERE f.id=?",(file_id,)).fetchone()
-    if not item or (g.user["role"] != "teacher" and item["student_id"] != g.user["id"]): abort(404)
+    item=db().execute("SELECT f.*,s.student_id,a.created_by FROM homework_files f JOIN submissions s ON s.id=f.submission_id JOIN assignments a ON a.id=s.assignment_id WHERE f.id=?",(file_id,)).fetchone()
+    if not item or (g.user["role"] not in ("teacher", "admin") and item["student_id"] != g.user["id"]): abort(404)
+    if g.user['role']=='teacher' and (item['created_by']!=g.user['id'] or not db().execute('SELECT 1 FROM teacher_students WHERE teacher_id=? AND student_id=?',(g.user['id'],item['student_id'])).fetchone()): abort(404)
     folder=(BASE / "homework_uploads").resolve()
     path=(folder / item["stored_name"]).resolve()
     if path.parent != folder or not path.is_file(): abort(404)
@@ -271,6 +301,7 @@ def editor():
 def review_submission(submission_id):
     sub=db().execute("SELECT * FROM submissions WHERE id=?",(submission_id,)).fetchone()
     if not sub: abort(404)
+    if g.user['role']=='teacher' and not db().execute('SELECT 1 FROM teacher_students ts JOIN assignments a ON a.id=? AND a.created_by=ts.teacher_id WHERE ts.teacher_id=? AND ts.student_id=?',(sub['assignment_id'],g.user['id'],sub['student_id'])).fetchone(): abort(404)
     raw=request.form.get("score","").strip();feedback=request.form.get("feedback","").strip()
     try: score=int(raw) if raw else None
     except ValueError: score=-1
@@ -280,7 +311,7 @@ def review_submission(submission_id):
     return redirect(url_for("assignment_detail",assignment_id=sub["assignment_id"]))
 
 @app.post("/progress/<int:chapter>")
-@login_required
+@python_course_required
 def mark_complete(chapter):
     if g.user["role"] != "student" or chapter not in range(1,8): abort(403)
     db().execute("INSERT OR IGNORE INTO progress(user_id,chapter) VALUES(?,?)",(g.user["id"],chapter));db().commit();flash("Chapter marked complete.","success")
@@ -300,7 +331,7 @@ SECTIONS = [
 ]
 
 @app.get("/")
-@login_required
+@python_course_required
 def home():
     sections = []
     number = 0
@@ -332,7 +363,7 @@ def thank_you():
     return render_template("thank_you.html", chapter=chapter, title=titles[chapter - 1])
 
 @app.get("/chapter/<int:number>")
-@login_required
+@python_course_required
 def chapter(number):
     if number in CHAPTERS:
         title, slides = CHAPTERS[number]
@@ -344,7 +375,7 @@ def chapter(number):
     return render_template("chapters.html", number=number)
 
 @app.get("/chapter-tool/<int:number>")
-@login_required
+@python_course_required
 def chapter_tool(number):
     if number in CHAPTERS:
         return render_template("extended_tool.html", number=number)
@@ -353,31 +384,33 @@ def chapter_tool(number):
     return render_template("chapter_tool.html", number=number)
 
 @app.get("/fundamentals-game")
-@login_required
+@python_course_required
 def fundamentals_game():
     return render_template("fundamentals_game.html")
 
 @app.get("/chapter-one-game")
-@login_required
+@python_course_required
 def chapter_one_game():
     return render_template("chapter_one_game.html")
 
 @app.get("/tool")
-@login_required
+@python_course_required
 def tool():
     return render_template("tool.html")
 
 @app.get("/presentation")
-@login_required
+@python_course_required
 def presentation():
     return send_file(PRESENTATION, mimetype="text/html")
 
+from admin_features import init_admin_tables, register_admin_routes
 from security_features import init_security_tables, security_record, record_failure, clear_failures, complete_login, register_security_routes
 import time
 init_db()
 register_security_routes(app, db, login_required, auth_version)
 from management import setup as setup_management
-setup_management(app, db, login_required, teacher_required)
+setup_management(app, db, login_required, teacher_required, admin_required)
+register_admin_routes(app, db, admin_required)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=3090, debug=False)

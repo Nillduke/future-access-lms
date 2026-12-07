@@ -15,9 +15,9 @@ from werkzeug.security import generate_password_hash
 
 bp = Blueprint('management', __name__)
 
-def setup(app, db, login_required, teacher_required):
+def setup(app, db, login_required, teacher_required, admin_required):
     @bp.route('/manage/course', methods=['GET','POST'])
-    @teacher_required
+    @admin_required
     def course():
         course = db().execute('SELECT * FROM courses WHERE id=1').fetchone()
         if request.method == 'POST':
@@ -28,20 +28,21 @@ def setup(app, db, login_required, teacher_required):
             else:
                 db().execute('UPDATE courses SET title=?, description=? WHERE id=1',(title,description));db().commit()
                 flash('Course details saved.', 'success');return redirect(url_for('management.course'))
-        batches=db().execute('SELECT b.*, (SELECT count(*) FROM enrollments e WHERE e.batch_id=b.id) AS students FROM batches b ORDER BY b.id DESC').fetchall()
-        return render_template('manage_course.html',course=course,batches=batches)
+        batches=db().execute('SELECT b.*, c.title AS course_title, (SELECT count(*) FROM enrollments e WHERE e.batch_id=b.id) AS students FROM batches b JOIN courses c ON c.id=b.course_id ORDER BY b.id DESC').fetchall()
+        courses=db().execute('SELECT id,title FROM courses ORDER BY title').fetchall()
+        return render_template('manage_course.html',course=course,batches=batches,courses=courses)
 
     @bp.post('/manage/batches')
-    @teacher_required
+    @admin_required
     def batch_create():
-        name=request.form.get('name','').strip(); description=request.form.get('description','').strip()
-        if not name or len(name)>120 or len(description)>1000: flash('Enter a class name and a short description.','error')
+        name=request.form.get('name','').strip(); description=request.form.get('description','').strip(); course_id=request.form.get('course_id',type=int)
+        if not name or len(name)>120 or len(description)>1000 or not db().execute('SELECT id FROM courses WHERE id=?',(course_id,)).fetchone(): flash('Enter a class name and a short description.','error')
         else:
-            db().execute('INSERT INTO batches(course_id,name,description) VALUES(1,?,?)',(name,description));db().commit();flash('Class created.','success')
+            db().execute('INSERT INTO batches(course_id,name,description) VALUES(?,?,?)',(course_id,name,description));db().commit();flash('Class created.','success')
         return redirect(url_for('management.course'))
 
     @bp.route('/manage/batches/<int:batch_id>',methods=['GET','POST'])
-    @teacher_required
+    @admin_required
     def batch_detail(batch_id):
         batch=db().execute('SELECT * FROM batches WHERE id=?',(batch_id,)).fetchone()
         if not batch: abort(404)
@@ -54,17 +55,20 @@ def setup(app, db, login_required, teacher_required):
         return render_template('manage_batch.html',batch=batch,students=students)
 
     @bp.post('/manage/batches/<int:batch_id>/enrollment')
-    @teacher_required
+    @admin_required
     def enrollment(batch_id):
         student_id=request.form.get('student_id',type=int); action=request.form.get('action')
         if not db().execute('SELECT id FROM batches WHERE id=?',(batch_id,)).fetchone() or not db().execute("SELECT id FROM users WHERE id=? AND role='student'",(student_id,)).fetchone():abort(404)
-        if action=='add': db().execute('INSERT OR IGNORE INTO enrollments(batch_id,student_id) VALUES(?,?)',(batch_id,student_id))
+        if action=='add':
+            if not db().execute('SELECT 1 FROM course_memberships cm JOIN batches b ON b.course_id=cm.course_id WHERE b.id=? AND cm.user_id=?',(batch_id,student_id)).fetchone():
+                flash('Assign the student to this course before enrolling them in its class.','error'); return redirect(url_for('management.batch_detail',batch_id=batch_id))
+            db().execute('INSERT OR IGNORE INTO enrollments(batch_id,student_id) VALUES(?,?)',(batch_id,student_id))
         elif action=='remove': db().execute('DELETE FROM enrollments WHERE batch_id=? AND student_id=?',(batch_id,student_id))
         else:abort(400)
         db().commit();flash('Enrollment updated.','success');return redirect(url_for('management.batch_detail',batch_id=batch_id))
 
     @bp.route('/manage/students',methods=['GET','POST'])
-    @teacher_required
+    @admin_required
     def students():
         if request.method=='POST':
             name=request.form.get('name','').strip();username=request.form.get('username','').strip();password=request.form.get('password','')
@@ -80,7 +84,7 @@ def setup(app, db, login_required, teacher_required):
         return render_template('manage_students.html',students=students)
 
     @bp.route('/manage/students/<int:student_id>',methods=['GET','POST'])
-    @teacher_required
+    @admin_required
     def student_detail(student_id):
         student=db().execute("SELECT id,name,username FROM users WHERE id=? AND role='student'",(student_id,)).fetchone()
         if not student: abort(404)
@@ -100,9 +104,9 @@ def setup(app, db, login_required, teacher_required):
     @bp.route('/schedule',methods=['GET','POST'])
     @login_required
     def schedule():
-        batches=db().execute('SELECT * FROM batches ORDER BY name COLLATE NOCASE').fetchall() if g.user['role']=='teacher' else []
+        batches=db().execute('SELECT * FROM batches ORDER BY name COLLATE NOCASE').fetchall() if g.user['role']=='admin' else []
         if request.method=='POST':
-            if g.user['role']!='teacher': abort(403)
+            if g.user['role']!='admin': abort(403)
             title=request.form.get('title','').strip();kind=request.form.get('kind');description=request.form.get('description','').strip();batch_id=request.form.get('batch_id',type=int);local=request.form.get('start','');tzname=request.form.get('timezone','').strip();duration=request.form.get('duration',type=int);provider=request.form.get('provider','manual');join_url=request.form.get('join_url','').strip()
             try:
                 zone=ZoneInfo(tzname); naive=datetime.fromisoformat(local)
@@ -127,14 +131,16 @@ def setup(app, db, login_required, teacher_required):
                 remote_id=str(result.get('id',''));join_url=result.get('join_url','')
                 if not remote_id or not valid_zoom_url(join_url): flash('Zoom returned an incomplete response. Check your Zoom account before retrying.','error');return redirect(url_for('management.schedule'))
             db().execute('INSERT INTO events(title,kind,description,batch_id,start_utc,timezone,duration,provider,join_url,zoom_id,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(title,kind,description,batch_id,utc,tzname,duration,provider,join_url or None,remote_id,g.user['id']));db().commit();flash('Session scheduled.','success');return redirect(url_for('management.schedule'))
-        if g.user['role']=='teacher':
+        if g.user['role']=='admin':
             events=db().execute('SELECT ev.*, b.name AS batch_name FROM events ev LEFT JOIN batches b ON b.id=ev.batch_id ORDER BY ev.start_utc').fetchall()
+        elif g.user['role']=='teacher':
+            events=db().execute("SELECT ev.*, b.name AS batch_name FROM events ev LEFT JOIN batches b ON b.id=ev.batch_id WHERE ev.status='scheduled' AND (ev.batch_id IS NULL OR EXISTS(SELECT 1 FROM course_memberships cm WHERE cm.course_id=b.course_id AND cm.user_id=?)) ORDER BY ev.start_utc",(g.user['id'],)).fetchall()
         else:
             events=db().execute("SELECT ev.*,b.name AS batch_name FROM events ev LEFT JOIN batches b ON b.id=ev.batch_id WHERE ev.status='scheduled' AND (ev.batch_id IS NULL OR EXISTS(SELECT 1 FROM enrollments e WHERE e.batch_id=ev.batch_id AND e.student_id=?)) ORDER BY ev.start_utc",(g.user['id'],)).fetchall()
         return render_template('schedule.html',events=events,batches=batches,zoom_ready=zoom_configured())
 
     @bp.route('/manage/events/<int:event_id>/edit',methods=['GET','POST'])
-    @teacher_required
+    @admin_required
     def edit_event(event_id):
         event=db().execute('SELECT * FROM events WHERE id=?',(event_id,)).fetchone()
         if not event or event['status']!='scheduled': abort(404)
@@ -165,7 +171,7 @@ def setup(app, db, login_required, teacher_required):
         return render_template('edit_event.html',event=event,batches=batches,local_start=local_start)
 
     @bp.post('/manage/events/<int:event_id>/cancel')
-    @teacher_required
+    @admin_required
     def cancel_event(event_id):
         event=db().execute('SELECT * FROM events WHERE id=?',(event_id,)).fetchone()
         if not event: abort(404)
@@ -177,7 +183,7 @@ def setup(app, db, login_required, teacher_required):
         db().execute("UPDATE events SET status='cancelled' WHERE id=?",(event_id,));db().commit();flash('Session cancelled.','success');return redirect(url_for('management.schedule'))
 
     @bp.post('/manage/events/<int:event_id>/start')
-    @teacher_required
+    @admin_required
     def start_event(event_id):
         event=db().execute('SELECT * FROM events WHERE id=?',(event_id,)).fetchone()
         if not event or event['status']!='scheduled' or event['provider']!='zoom': abort(404)
@@ -192,7 +198,8 @@ def setup(app, db, login_required, teacher_required):
     def accessible_zoom_event(event_id):
         event=db().execute('SELECT * FROM events WHERE id=? AND status="scheduled" AND provider="zoom"',(event_id,)).fetchone()
         if not event: abort(404)
-        if g.user['role']!='teacher' and event['batch_id'] is not None and not db().execute('SELECT 1 FROM enrollments WHERE batch_id=? AND student_id=?',(event['batch_id'],g.user['id'])).fetchone(): abort(404)
+        if g.user['role']=='student' and event['batch_id'] is not None and not db().execute('SELECT 1 FROM enrollments WHERE batch_id=? AND student_id=?',(event['batch_id'],g.user['id'])).fetchone(): abort(404)
+        if g.user['role']=='teacher' and event['batch_id'] is not None and not db().execute('SELECT 1 FROM batches b JOIN course_memberships cm ON cm.course_id=b.course_id WHERE b.id=? AND cm.user_id=?',(event['batch_id'],g.user['id'])).fetchone(): abort(404)
         return event
 
     @bp.get('/meetings/<int:event_id>')
@@ -200,7 +207,7 @@ def setup(app, db, login_required, teacher_required):
     def meeting_view(event_id):
         event=accessible_zoom_event(event_id)
         host=request.args.get('host')=='1'
-        if host and g.user['role']!='teacher': abort(403)
+        if host and g.user['role'] not in ('teacher','admin'): abort(403)
         ready=zoom_configured() and bool(os.environ.get('ZOOM_SDK_CLIENT_ID')) and bool(os.environ.get('ZOOM_SDK_CLIENT_SECRET'))
         response=app.make_response(render_template('zoom_meeting.html',event=event,host=host,ready=ready))
         response.headers['Cache-Control']='no-store'
@@ -212,7 +219,7 @@ def setup(app, db, login_required, teacher_required):
     def meeting_authorization(event_id):
         event=accessible_zoom_event(event_id)
         host=request.form.get('host')=='1'
-        if host and g.user['role']!='teacher': abort(403)
+        if host and g.user['role'] not in ('teacher','admin'): abort(403)
         sdk_key=os.environ.get('ZOOM_SDK_CLIENT_ID','');sdk_secret=os.environ.get('ZOOM_SDK_CLIENT_SECRET','')
         if not sdk_key or not sdk_secret or not zoom_configured():
             return jsonify(error='Zoom API and Meeting SDK credentials are not configured on the server.'),503
@@ -246,17 +253,20 @@ def setup(app, db, login_required, teacher_required):
     @bp.get('/api/v1/schedule')
     @login_required
     def api_schedule():
-        if g.user['role']=='teacher': rows=db().execute('SELECT id,title,kind,start_utc,timezone,duration,status,batch_id FROM events ORDER BY start_utc').fetchall()
+        if g.user['role']=='admin': rows=db().execute('SELECT id,title,kind,start_utc,timezone,duration,status,batch_id FROM events ORDER BY start_utc').fetchall()
+        elif g.user['role']=='teacher': rows=db().execute("SELECT ev.id,ev.title,ev.kind,ev.start_utc,ev.timezone,ev.duration,ev.status,ev.batch_id FROM events ev LEFT JOIN batches b ON b.id=ev.batch_id WHERE ev.status='scheduled' AND (ev.batch_id IS NULL OR EXISTS(SELECT 1 FROM course_memberships cm WHERE cm.course_id=b.course_id AND cm.user_id=?)) ORDER BY ev.start_utc",(g.user['id'],)).fetchall()
         else: rows=db().execute("SELECT id,title,kind,start_utc,timezone,duration,status,batch_id FROM events ev WHERE status='scheduled' AND (batch_id IS NULL OR EXISTS(SELECT 1 FROM enrollments e WHERE e.batch_id=ev.batch_id AND e.student_id=?)) ORDER BY start_utc",(g.user['id'],)).fetchall()
         return jsonify(events=[dict(row) for row in rows])
 
     @bp.get('/api/v1/assignments')
     @login_required
     def api_assignments():
-        if g.user['role']=='teacher':
+        if g.user['role']=='admin':
             rows=db().execute('SELECT id,title,description,chapter,due_date FROM assignments ORDER BY id DESC').fetchall()
+        elif g.user['role']=='teacher':
+            rows=db().execute('SELECT id,title,description,chapter,due_date FROM assignments WHERE created_by=? ORDER BY id DESC',(g.user['id'],)).fetchall()
         else:
-            rows=db().execute('SELECT a.id,a.title,a.description,a.chapter,a.due_date,s.submitted_at,s.score,s.feedback FROM assignments a LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=? ORDER BY a.id DESC',(g.user['id'],)).fetchall()
+            rows=db().execute("SELECT a.id,a.title,a.description,a.chapter,a.due_date,s.submitted_at,s.score,s.feedback FROM assignments a LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=? WHERE EXISTS (SELECT 1 FROM course_memberships cm WHERE cm.course_id=1 AND cm.user_id=?) AND (EXISTS (SELECT 1 FROM admin_users ad WHERE ad.user_id=a.created_by) OR EXISTS (SELECT 1 FROM teacher_students ts WHERE ts.teacher_id=a.created_by AND ts.student_id=?)) ORDER BY a.id DESC",(g.user['id'],g.user['id'],g.user['id'])).fetchall()
         return jsonify(assignments=[dict(row) for row in rows])
 
     @bp.get('/api/v1/progress')
@@ -266,7 +276,7 @@ def setup(app, db, login_required, teacher_required):
         return jsonify(progress=[dict(row) for row in rows])
 
     @bp.get('/api/v1/students')
-    @teacher_required
+    @admin_required
     def api_students():
         rows=db().execute("SELECT id,name,username FROM users WHERE role='student' ORDER BY name COLLATE NOCASE").fetchall()
         return jsonify(students=[dict(row) for row in rows])

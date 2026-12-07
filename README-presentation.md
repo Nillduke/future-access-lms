@@ -8,7 +8,7 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-The first account registered is a teacher. Later self-registrations are students. Teachers can edit the course description, create class groups, create and manage student accounts, assign students to classes, publish assignments, grade submissions, and schedule classes, events and webinars. Students see class-specific sessions only if enrolled; sessions marked for all students are visible to all. Existing lessons and assignments are shared across students and are not yet restricted by class. Due dates are informational. Progress is self-reported.
+The first account registered is an administrator. After setup, only administrators create teacher and student accounts. Teachers can edit the course description, create class groups, create and manage student accounts, assign students to classes, publish assignments, grade submissions, and schedule classes, events and webinars. Students see class-specific sessions only if enrolled; sessions marked for all students are visible to all. Existing lessons and assignments are shared across students and are not yet restricted by class. Due dates are informational. Progress is self-reported.
 
 ## Zoom setup
 
@@ -59,3 +59,7 @@ To migrate, stop all LMS processes, back up the SQLite database and homework_upl
 ## Profile and two-factor authentication
 
 Users can update their name and password and enable an authenticator app from Profile & Security. Enabling 2FA shows eight one-use recovery codes once; store them securely. Password and 2FA changes invalidate other signed-in sessions. The app limits failed attempts per account and rejects reused authenticator codes. Authenticator secrets are encrypted using a key derived from `.session-key`. Back up that file securely alongside the MySQL database: losing or changing it also makes existing 2FA secrets unreadable. Keep clocks synchronized for time-based codes. HTTPS and secure cookies are required before public access. The application still needs a production security review, automated backups, and password/account recovery procedures.
+
+## Administration and course assignments
+
+The administrator creates teacher and student accounts, courses and batches; assigns people to courses and students to teachers; enrolls students in batches; and manages the schedule. On upgrade, the earliest existing teacher becomes the administrator and existing users retain access to the original Python course. The first account on a fresh install becomes the administrator. Only administrators can create accounts or change assignments. Assign teachers and students to the Python course, then assign students to their teachers before publishing teacher-created assignments. Removing a student from a course also removes their enrollments in that course's batches. New courses are records only until curriculum content is added. Teacher-created assignments are visible to assigned students; administrators can review all assignments.
