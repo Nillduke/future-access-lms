@@ -20,7 +20,7 @@ keyfile = BASE / ".session-key"
 if not keyfile.exists():
     keyfile.write_text(secrets.token_hex(32), encoding="ascii")
 app.secret_key = keyfile.read_text(encoding="ascii").strip()
-app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", MAX_CONTENT_LENGTH=6 * 1024 * 1024)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "0") == "1", MAX_CONTENT_LENGTH=6 * 1024 * 1024)
 DB = BASE / "lms.sqlite3"
 
 def db():
