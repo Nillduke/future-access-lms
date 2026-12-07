@@ -46,6 +46,7 @@ def init_db():
             init_security_tables(db(), True)
             init_admin_tables(db(), True)
             init_mail_tables(db(), True)
+            init_content_tables(db(), True)
             return
         db().executescript("""
         CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')));
@@ -62,6 +63,7 @@ def init_db():
         init_security_tables(db(), False)
         init_admin_tables(db(), False)
         init_mail_tables(db(), False)
+        init_content_tables(db(), False)
         db().commit()
 
 def auth_version(password_hash, factor=""):
@@ -173,7 +175,7 @@ def python_group(group_id):
 @app.get("/dashboard")
 @login_required
 def dashboard():
-    assigned_courses=db().execute('SELECT c.id,c.title FROM courses c JOIN course_memberships m ON m.course_id=c.id WHERE m.user_id=? ORDER BY c.title',(g.user['id'],)).fetchall() if g.user['role']!='admin' else db().execute('SELECT id,title FROM courses ORDER BY title').fetchall()
+    assigned_courses=db().execute('SELECT c.id,c.title,cmf.filename AS feature_image FROM courses c LEFT JOIN course_media cmf ON cmf.course_id=c.id JOIN course_memberships m ON m.course_id=c.id WHERE m.user_id=? ORDER BY c.title',(g.user['id'],)).fetchall() if g.user['role']!='admin' else db().execute('SELECT c.id,c.title,cmf.filename AS feature_image FROM courses c LEFT JOIN course_media cmf ON cmf.course_id=c.id ORDER BY c.title').fetchall()
     if g.user["role"] in ("teacher", "admin"):
         if g.user['role']=='admin': assignments=db().execute("SELECT a.*, (SELECT COUNT(*) FROM submissions s WHERE s.assignment_id=a.id) AS submitted FROM assignments a ORDER BY a.id DESC").fetchall()
         else: assignments=db().execute("SELECT a.*, (SELECT COUNT(*) FROM submissions s JOIN teacher_students ts ON ts.student_id=s.student_id AND ts.teacher_id=? WHERE s.assignment_id=a.id) AS submitted FROM assignments a WHERE a.created_by=? ORDER BY a.id DESC",(g.user['id'],g.user['id'])).fetchall()
@@ -188,7 +190,7 @@ def dashboard():
 @python_course_required
 def assignment_new():
     if request.method == "POST":
-        title=request.form.get("title","").strip(); description=request.form.get("description","").strip(); due=request.form.get("due_date","").strip(); chapter=request.form.get("chapter",type=int)
+        title=request.form.get("title","").strip(); description=clean_html(request.form.get("description","").strip()); due=request.form.get("due_date","").strip(); chapter=request.form.get("chapter",type=int)
         try:
             if due: date.fromisoformat(due)
         except ValueError: due = "invalid"
@@ -281,7 +283,7 @@ def review_submission(submission_id):
     sub=db().execute("SELECT * FROM submissions WHERE id=?",(submission_id,)).fetchone()
     if not sub: abort(404)
     if g.user['role']=='teacher' and not db().execute('SELECT 1 FROM teacher_students ts JOIN assignments a ON a.id=? AND a.created_by=ts.teacher_id WHERE ts.teacher_id=? AND ts.student_id=?',(sub['assignment_id'],g.user['id'],sub['student_id'])).fetchone(): abort(404)
-    raw=request.form.get("score","").strip();feedback=request.form.get("feedback","").strip()
+    raw=request.form.get("score","").strip();feedback=clean_html(request.form.get("feedback","").strip())
     try: score=int(raw) if raw else None
     except ValueError: score=-1
     if (score is not None and not 0<=score<=100) or len(feedback)>10000: flash("Use a score from 0 to 100 and feedback under 10,000 characters.","error")
@@ -382,6 +384,7 @@ def tool():
 def presentation():
     return send_file(PRESENTATION, mimetype="text/html")
 
+from content_features import init_content_tables, register_content, clean_html
 from mail_features import init_mail_tables, register_mail_routes
 from admin_features import init_admin_tables, register_admin_routes
 from security_features import init_security_tables, security_record, record_failure, clear_failures, complete_login, register_security_routes
@@ -392,6 +395,7 @@ from management import setup as setup_management
 setup_management(app, db, login_required, teacher_required, admin_required)
 register_admin_routes(app, db, admin_required)
 register_mail_routes(app, db, admin_required)
+register_content(app, db, login_required, teacher_required, admin_required)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=3090, debug=False)

@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.security import generate_password_hash
+from content_features import clean_html
 
 bp = Blueprint('management', __name__)
 
@@ -22,7 +23,7 @@ def setup(app, db, login_required, teacher_required, admin_required):
         course = db().execute('SELECT * FROM courses WHERE id=1').fetchone()
         if request.method == 'POST':
             title = request.form.get('title','').strip()
-            description = request.form.get('description','').strip()
+            description = clean_html(request.form.get('description','').strip())
             if not title or len(title)>150 or len(description)>3000:
                 flash('Enter a course title and a description under 3,000 characters.', 'error')
             else:
@@ -35,7 +36,7 @@ def setup(app, db, login_required, teacher_required, admin_required):
     @bp.post('/manage/batches')
     @admin_required
     def batch_create():
-        name=request.form.get('name','').strip(); description=request.form.get('description','').strip(); course_id=request.form.get('course_id',type=int)
+        name=request.form.get('name','').strip(); description=clean_html(request.form.get('description','').strip()); course_id=request.form.get('course_id',type=int)
         if not name or len(name)>120 or len(description)>1000 or not db().execute('SELECT id FROM courses WHERE id=?',(course_id,)).fetchone(): flash('Enter a class name and a short description.','error')
         else:
             db().execute('INSERT INTO batches(course_id,name,description) VALUES(?,?,?)',(course_id,name,description));db().commit();flash('Class created.','success')
@@ -47,7 +48,7 @@ def setup(app, db, login_required, teacher_required, admin_required):
         batch=db().execute('SELECT * FROM batches WHERE id=?',(batch_id,)).fetchone()
         if not batch: abort(404)
         if request.method=='POST':
-            name=request.form.get('name','').strip();description=request.form.get('description','').strip()
+            name=request.form.get('name','').strip();description=clean_html(request.form.get('description','').strip())
             if not name or len(name)>120 or len(description)>1000: flash('Enter a class name and a short description.','error')
             else:
                 db().execute('UPDATE batches SET name=?,description=? WHERE id=?',(name,description,batch_id));db().commit();flash('Class updated.','success');return redirect(url_for('management.batch_detail',batch_id=batch_id))
@@ -107,7 +108,7 @@ def setup(app, db, login_required, teacher_required, admin_required):
         batches=db().execute('SELECT * FROM batches ORDER BY name COLLATE NOCASE').fetchall() if g.user['role']=='admin' else []
         if request.method=='POST':
             if g.user['role']!='admin': abort(403)
-            title=request.form.get('title','').strip();kind=request.form.get('kind');description=request.form.get('description','').strip();batch_id=request.form.get('batch_id',type=int);local=request.form.get('start','');tzname=request.form.get('timezone','').strip();duration=request.form.get('duration',type=int);provider=request.form.get('provider','manual');join_url=request.form.get('join_url','').strip()
+            title=request.form.get('title','').strip();kind=request.form.get('kind');description=clean_html(request.form.get('description','').strip());batch_id=request.form.get('batch_id',type=int);local=request.form.get('start','');tzname=request.form.get('timezone','').strip();duration=request.form.get('duration',type=int);provider=request.form.get('provider','manual');join_url=request.form.get('join_url','').strip()
             try:
                 zone=ZoneInfo(tzname); naive=datetime.fromisoformat(local)
                 if naive.tzinfo is not None: raise ValueError()
@@ -147,7 +148,7 @@ def setup(app, db, login_required, teacher_required, admin_required):
         batches=db().execute('SELECT * FROM batches ORDER BY name COLLATE NOCASE').fetchall()
         local_start=datetime.fromisoformat(event['start_utc'].replace('Z','+00:00')).astimezone(ZoneInfo(event['timezone'])).strftime('%Y-%m-%dT%H:%M')
         if request.method=='POST':
-            title=request.form.get('title','').strip();description=request.form.get('description','').strip();batch_id=request.form.get('batch_id',type=int);duration=request.form.get('duration',type=int);tzname=request.form.get('timezone','').strip();join_url=request.form.get('join_url','').strip()
+            title=request.form.get('title','').strip();description=clean_html(request.form.get('description','').strip());batch_id=request.form.get('batch_id',type=int);duration=request.form.get('duration',type=int);tzname=request.form.get('timezone','').strip();join_url=request.form.get('join_url','').strip()
             try:
                 zone=ZoneInfo(tzname);naive=datetime.fromisoformat(request.form.get('start',''))
                 if naive.tzinfo is not None: raise ValueError()

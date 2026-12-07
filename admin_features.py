@@ -2,6 +2,7 @@
 from flask import abort, flash, redirect, render_template, request, url_for
 from werkzeug.security import generate_password_hash
 from database import IntegrityErrors
+from content_features import clean_html, save_image, ROOT
 
 def init_admin_tables(db, mysql):
     if mysql:
@@ -36,16 +37,38 @@ def register_admin_routes(app, db, admin_required):
                         db().execute('INSERT INTO users(name,username,password,role) VALUES(?,?,?,?)',(name,username,generate_password_hash(password),role));db().commit();flash('Account created.','success')
                     except IntegrityErrors: db().rollback();flash('That username is already in use.','error')
             elif action=='edit_course':
-                course_id=request.form.get('course_id',type=int);title=request.form.get('title','').strip();description=request.form.get('description','').strip()
+                course_id=request.form.get('course_id',type=int);title=request.form.get('title','').strip();description=clean_html(request.form.get('description','').strip())
                 if not title or len(title)>150 or len(description)>3000 or not db().execute('SELECT id FROM courses WHERE id=?',(course_id,)).fetchone(): flash('Enter valid course details.','error')
-                else: db().execute('UPDATE courses SET title=?,description=? WHERE id=?',(title,description,course_id));db().commit();flash('Course updated.','success')
+                else:
+                    photo=request.files.get('feature_image');filename=None
+                    try:
+                        if photo and photo.filename: filename=save_image(photo)
+                        db().execute('UPDATE courses SET title=?,description=? WHERE id=?',(title,description,course_id))
+                        if filename:
+                            db().execute('DELETE FROM course_media WHERE course_id=?',(course_id,));db().execute('INSERT INTO course_media(course_id,filename) VALUES(?,?)',(course_id,filename))
+                        db().commit();flash('Course updated.','success')
+                    except ValueError as exc: db().rollback();flash(str(exc),'error')
+                    except Exception:
+                        db().rollback()
+                        if filename: (ROOT/filename).unlink(missing_ok=True)
+                        raise
             elif action=='create_course':
-                title=request.form.get('title','').strip();description=request.form.get('description','').strip()
+                title=request.form.get('title','').strip();description=clean_html(request.form.get('description','').strip())
                 if not title or len(title)>150 or len(description)>3000: flash('Enter a course title and description.','error')
-                else: db().execute('INSERT INTO courses(title,description) VALUES(?,?)',(title,description));db().commit();flash('Course created. Add curriculum content separately.','success')
+                else:
+                    filename=None
+                    try:
+                        filename=save_image(request.files.get('feature_image'))
+                        course_id=db().execute('INSERT INTO courses(title,description) VALUES(?,?)',(title,description)).lastrowid
+                        db().execute('INSERT INTO course_media(course_id,filename) VALUES(?,?)',(course_id,filename));db().commit();flash('Course created. Add curriculum content separately.','success')
+                    except ValueError as exc: db().rollback();flash(str(exc),'error')
+                    except Exception:
+                        db().rollback()
+                        if filename: (ROOT/filename).unlink(missing_ok=True)
+                        raise
             else: abort(400)
             return redirect(url_for('admin_panel'))
-        courses=db().execute('SELECT * FROM courses ORDER BY id').fetchall()
+        courses=db().execute('SELECT c.*,m.filename AS feature_image FROM courses c LEFT JOIN course_media m ON m.course_id=c.id ORDER BY c.id').fetchall()
         teachers=db().execute("SELECT u.id,u.name,u.username FROM users u LEFT JOIN admin_users a ON a.user_id=u.id WHERE u.role='teacher' AND a.user_id IS NULL ORDER BY u.name").fetchall()
         students=db().execute("SELECT id,name,username FROM users WHERE role='student' ORDER BY name").fetchall()
         memberships=db().execute('SELECT c.id AS course_id,c.title,u.id AS user_id,u.name,u.role FROM course_memberships m JOIN courses c ON c.id=m.course_id JOIN users u ON u.id=m.user_id WHERE u.id NOT IN (SELECT user_id FROM admin_users) ORDER BY c.title,u.name').fetchall()

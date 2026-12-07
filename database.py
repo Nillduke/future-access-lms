@@ -14,6 +14,8 @@ class Row(dict):
 class Cursor:
     def __init__(self, cursor): self.cursor = cursor
     @property
+    def lastrowid(self): return self.cursor.lastrowid
+    @property
     def rowcount(self): return self.cursor.rowcount
     def fetchone(self):
         row = self.cursor.fetchone()

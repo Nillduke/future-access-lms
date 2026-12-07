@@ -5,8 +5,9 @@ from database import mysql_connection, init_mysql
 from security_features import init_security_tables
 from admin_features import init_admin_tables
 from mail_features import init_mail_tables
+from content_features import init_content_tables
 
-TABLES = ('users','courses','assignments','batches','enrollments','submissions','progress','homework_files','events','account_security','user_profiles','admin_users','course_memberships','teacher_students','smtp_settings')
+TABLES = ('users','courses','assignments','batches','enrollments','submissions','progress','homework_files','events','account_security','user_profiles','admin_users','course_memberships','teacher_students','smtp_settings','course_media','editor_settings')
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -19,6 +20,7 @@ def main():
         init_security_tables(target, True)
         init_admin_tables(target, True)
         init_mail_tables(target, True)
+        init_content_tables(target, True)
         for table in TABLES:
             count = target.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
             if count and not (table == 'courses' and count == 1 and target.execute("SELECT title FROM courses WHERE id=1").fetchone() and target.execute("SELECT title FROM courses WHERE id=1").fetchone()['title'] == 'Python, Full-Stack Web Development and AI Engineering'):
