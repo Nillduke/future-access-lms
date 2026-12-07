@@ -1,4 +1,4 @@
-﻿"""MySQL adapter for the LMS. Connections are request-scoped and never retried mid-transaction."""
+"""MySQL adapter for the LMS. Connections are request-scoped and never retried mid-transaction."""
 import os
 import sqlite3
 import pymysql
@@ -13,6 +13,8 @@ class Row(dict):
 
 class Cursor:
     def __init__(self, cursor): self.cursor = cursor
+    @property
+    def rowcount(self): return self.cursor.rowcount
     def fetchone(self):
         row = self.cursor.fetchone()
         return Row(row) if row is not None else None

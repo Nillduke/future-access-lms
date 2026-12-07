@@ -43,6 +43,7 @@ def init_db():
     with app.app_context():
         if os.environ.get("MYSQL_DATABASE"):
             init_mysql(db())
+            init_security_tables(db(), True)
             return
         db().executescript("""
         CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')));
@@ -56,17 +57,19 @@ def init_db():
         CREATE TABLE IF NOT EXISTS enrollments (batch_id INTEGER NOT NULL REFERENCES batches(id), student_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY(batch_id,student_id));
         CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('class','event','webinar')), description TEXT NOT NULL DEFAULT '', batch_id INTEGER REFERENCES batches(id), start_utc TEXT NOT NULL, timezone TEXT NOT NULL, duration INTEGER NOT NULL, provider TEXT NOT NULL CHECK(provider IN ('manual','zoom')), join_url TEXT, zoom_id TEXT, status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','cancelled')), created_by INTEGER NOT NULL REFERENCES users(id));
         """)
+        init_security_tables(db(), False)
         db().commit()
 
-def auth_version(password_hash):
-    return hmac.new(app.secret_key.encode(), password_hash.encode(), hashlib.sha256).hexdigest()
+def auth_version(password_hash, factor=""):
+    return hmac.new(app.secret_key.encode(), (password_hash + "|" + factor).encode(), hashlib.sha256).hexdigest()
 
 @app.before_request
 def security():
     g.user = None
     if session.get("user_id"):
         account = db().execute("SELECT id,name,username,role,password FROM users WHERE id=?", (session["user_id"],)).fetchone()
-        if account and hmac.compare_digest(session.get("auth_version", ""), auth_version(account["password"])):
+        factor = security_record(account["id"])["secret"] or "" if account else ""
+        if account and hmac.compare_digest(session.get("auth_version", ""), auth_version(account["password"], factor)):
             g.user = {key: account[key] for key in ("id", "name", "username", "role")}
         else:
             session.clear()
@@ -121,10 +124,20 @@ def register():
 def login():
     if g.user: return redirect(url_for("dashboard"))
     if request.method == "POST":
-        user = db().execute("SELECT * FROM users WHERE username=?", (request.form.get("username", "").strip(),)).fetchone()
-        if user and check_password_hash(user["password"], request.form.get("password", "")):
-            session.clear(); session["user_id"] = user["id"]; session["auth_version"] = auth_version(user["password"]); session["csrf"] = secrets.token_urlsafe(32)
-            return redirect(url_for("dashboard"))
+        account = db().execute("SELECT * FROM users WHERE username=?", (request.form.get("username", "").strip(),)).fetchone()
+        if account:
+            record = security_record(account["id"])
+            if record["locked_until"] > int(time.time()):
+                flash("Too many attempts. Please wait before trying again.", "error")
+                return render_template("auth.html", register=False, first=False), 429
+            if check_password_hash(account["password"], request.form.get("password", "")):
+                if record["secret"]:
+                    session.clear(); session["pending_user"] = account["id"]; session["pending_until"] = int(time.time()) + 300
+                    session["pending_version"] = auth_version(account["password"], record["secret"]); session["csrf"] = secrets.token_urlsafe(32)
+                    return redirect(url_for("two_factor_challenge"))
+                clear_failures(account["id"]); complete_login(account, "")
+                return redirect(url_for("dashboard"))
+            record_failure(account["id"])
         flash("Invalid username or password.", "error")
     first = db().execute("SELECT count(*) FROM users WHERE role='teacher'").fetchone()[0] == 0
     return render_template("auth.html", register=False, first=first)
@@ -359,7 +372,10 @@ def tool():
 def presentation():
     return send_file(PRESENTATION, mimetype="text/html")
 
+from security_features import init_security_tables, security_record, record_failure, clear_failures, complete_login, register_security_routes
+import time
 init_db()
+register_security_routes(app, db, login_required, auth_version)
 from management import setup as setup_management
 setup_management(app, db, login_required, teacher_required)
 
