@@ -203,7 +203,7 @@ def assignment_new():
             if due: date.fromisoformat(due)
         except ValueError: due = "invalid"
         valid_course=any(c["id"]==course_id for c in courses)
-        valid_chapter=(chapter in range(1,8)) if course_id==1 and chapter else bool(db().execute("SELECT 1 FROM course_lessons WHERE course_id=? AND number=?",(course_id,chapter)).fetchone())
+        valid_chapter=(chapter in range(1,9)) if course_id==1 and chapter else bool(db().execute("SELECT 1 FROM course_lessons WHERE course_id=? AND number=?",(course_id,chapter)).fetchone())
         if not title or len(title)>150 or not description or len(description)>10000 or not valid_course or not valid_chapter or due == "invalid":
             flash("Enter a title, instructions, an available chapter and a valid due date.", "error")
         else:
@@ -309,7 +309,7 @@ def review_submission(submission_id):
 @app.post("/progress/<int:chapter>")
 @python_course_required
 def mark_complete(chapter):
-    if g.user["role"] != "student" or chapter not in range(1,8): abort(403)
+    if g.user["role"] != "student" or chapter not in range(1,9): abort(403)
     db().execute("INSERT OR IGNORE INTO progress(user_id,chapter) VALUES(?,?)",(g.user["id"],chapter));db().commit();flash("Chapter marked complete.","success")
     return redirect(url_for("dashboard"))
 
@@ -335,14 +335,14 @@ def home():
         lessons = []
         for name in names:
             number += 1
-            lessons.append({"number": number, "name": name, "available": number <= 7})
+            lessons.append({"number": number, "name": name, "available": number <= 8})
         sections.append({"title": title, "lessons": lessons})
     chapter = request.args.get("chapter", default=1, type=int)
-    if chapter not in range(1, 8):
+    if chapter not in range(1, 9):
         chapter = 1
     tool = request.args.get("tool") == "1"
     game = chapter in (1, 7) and request.args.get("game") == "1"
-    names = ["Introduction to Python", "Variables, Data Types and Operators", "Conditional Statements and Loops"] + [CHAPTERS[i][0] for i in range(4,8)]
+    names = ["Introduction to Python", "Variables, Data Types and Operators", "Conditional Statements and Loops"] + [CHAPTERS[i][0] for i in range(4,9)]
     title = ("Build a Mini Racing Game" if chapter == 1 else "Build an Arcade Dodge Game") if game else names[chapter - 1]
     frame_url = ("/tool" if chapter == 1 else f"/chapter-tool/{chapter}") if tool else ("/presentation" if chapter == 1 else f"/chapter/{chapter}")
     if game:
@@ -354,9 +354,9 @@ def home():
 @login_required
 def thank_you():
     chapter = request.args.get("chapter", default=1, type=int)
-    if chapter not in range(1, 8):
+    if chapter not in range(1, 9):
         chapter = 1
-    titles = ["Introduction to Python", "Variables, Data Types and Operators", "Conditional Statements and Loops"] + [CHAPTERS[i][0] for i in range(4,8)]
+    titles = ["Introduction to Python", "Variables, Data Types and Operators", "Conditional Statements and Loops"] + [CHAPTERS[i][0] for i in range(4,9)]
     return render_template("thank_you.html", chapter=chapter, title=titles[chapter - 1])
 
 @app.get("/chapter/<int:number>")
@@ -365,7 +365,7 @@ def chapter(number):
     if number in CHAPTERS:
         title, slides = CHAPTERS[number]
         supplement_ids = {4:[21, 25, 26, 27, 28, 29, 30], 5:[10, 17, 18], 6:[14, 15], 7:[11, 12, 13, 16, 19, 20, 22, 23, 24, 31]}
-        supplements = [GROUPS[i] for i in supplement_ids[number]]
+        supplements = [GROUPS[i] for i in supplement_ids.get(number,[])]
         return render_template("extended_chapter.html", number=number, title=title, slides=slides, supplements=supplements)
     if number not in (2, 3):
         return "Chapter not found", 404
@@ -374,6 +374,8 @@ def chapter(number):
 @app.get("/chapter-tool/<int:number>")
 @python_course_required
 def chapter_tool(number):
+    if number == 8:
+        return render_template("html_course_tool.html")
     if number in CHAPTERS:
         return render_template("extended_tool.html", number=number)
     if number not in (2, 3):
