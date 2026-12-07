@@ -75,3 +75,7 @@ New courses require a feature image. Existing courses are unchanged and can be g
 ## GitHub repository status
 
 Administrators can open GitHub settings to configure a repository and branch and check their read-only status. Public repositories do not require a token. For a private repository, use a fine-grained GitHub token with read access to repository metadata and contents. Tokens are encrypted using the server session key, which must be backed up securely. GitHub settings do not change the checkout remote and do not push, pull, or deploy.
+
+## Course timelines
+
+Administrators can manage reusable durations under Course timelines, including days, weeks, months and years. New courses require an active timeline; existing courses remain unchanged until a timeline is selected. Archiving prevents new selections while preserving the option on existing courses. Editing an option updates its display wherever it is used. This duration is informational and does not create class dates or schedules.

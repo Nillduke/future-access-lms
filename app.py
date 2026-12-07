@@ -48,6 +48,7 @@ def init_db():
             init_mail_tables(db(), True)
             init_content_tables(db(), True)
             init_github_tables(db(), True)
+            init_timeline_tables(db(), True)
             return
         db().executescript("""
         CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')));
@@ -66,6 +67,7 @@ def init_db():
         init_mail_tables(db(), False)
         init_content_tables(db(), False)
         init_github_tables(db(), False)
+        init_timeline_tables(db(), False)
         db().commit()
 
 def auth_version(password_hash, factor=""):
@@ -177,7 +179,7 @@ def python_group(group_id):
 @app.get("/dashboard")
 @login_required
 def dashboard():
-    assigned_courses=db().execute('SELECT c.id,c.title,cmf.filename AS feature_image FROM courses c LEFT JOIN course_media cmf ON cmf.course_id=c.id JOIN course_memberships m ON m.course_id=c.id WHERE m.user_id=? ORDER BY c.title',(g.user['id'],)).fetchall() if g.user['role']!='admin' else db().execute('SELECT c.id,c.title,cmf.filename AS feature_image FROM courses c LEFT JOIN course_media cmf ON cmf.course_id=c.id ORDER BY c.title').fetchall()
+    assigned_courses=db().execute('SELECT c.id,c.title,cmf.filename AS feature_image,t.quantity AS timeline_quantity,t.unit AS timeline_unit FROM courses c LEFT JOIN course_media cmf ON cmf.course_id=c.id LEFT JOIN course_timelines ct ON ct.course_id=c.id LEFT JOIN timeline_options t ON t.id=ct.timeline_id JOIN course_memberships m ON m.course_id=c.id WHERE m.user_id=? ORDER BY c.title',(g.user['id'],)).fetchall() if g.user['role']!='admin' else db().execute('SELECT c.id,c.title,cmf.filename AS feature_image,t.quantity AS timeline_quantity,t.unit AS timeline_unit FROM courses c LEFT JOIN course_media cmf ON cmf.course_id=c.id LEFT JOIN course_timelines ct ON ct.course_id=c.id LEFT JOIN timeline_options t ON t.id=ct.timeline_id ORDER BY c.title').fetchall()
     if g.user["role"] in ("teacher", "admin"):
         if g.user['role']=='admin': assignments=db().execute("SELECT a.*, (SELECT COUNT(*) FROM submissions s WHERE s.assignment_id=a.id) AS submitted FROM assignments a ORDER BY a.id DESC").fetchall()
         else: assignments=db().execute("SELECT a.*, (SELECT COUNT(*) FROM submissions s JOIN teacher_students ts ON ts.student_id=s.student_id AND ts.teacher_id=? WHERE s.assignment_id=a.id) AS submitted FROM assignments a WHERE a.created_by=? ORDER BY a.id DESC",(g.user['id'],g.user['id'])).fetchall()
@@ -334,7 +336,8 @@ def home():
     frame_url = ("/tool" if chapter == 1 else f"/chapter-tool/{chapter}") if tool else ("/presentation" if chapter == 1 else f"/chapter/{chapter}")
     if game:
         frame_url = "/chapter-one-game" if chapter == 1 else "/fundamentals-game"
-    return render_template("course.html", sections=sections, selected=chapter, tool=tool, game=game, title=title, frame_url=frame_url)
+    timeline=db().execute("SELECT t.quantity,t.unit FROM course_timelines ct JOIN timeline_options t ON t.id=ct.timeline_id WHERE ct.course_id=1").fetchone()
+    return render_template("course.html", sections=sections, selected=chapter, tool=tool, game=game, title=title, frame_url=frame_url, timeline=timeline)
 
 @app.get("/thank-you")
 @login_required
@@ -386,6 +389,7 @@ def tool():
 def presentation():
     return send_file(PRESENTATION, mimetype="text/html")
 
+from timeline_features import init_timeline_tables, register_timeline_routes
 from github_features import init_github_tables, register_github_routes
 from content_features import init_content_tables, register_content, clean_html
 from mail_features import init_mail_tables, register_mail_routes
@@ -400,6 +404,7 @@ register_admin_routes(app, db, admin_required)
 register_mail_routes(app, db, admin_required)
 register_content(app, db, login_required, teacher_required, admin_required)
 register_github_routes(app, db, admin_required)
+register_timeline_routes(app, db, admin_required)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=3090, debug=False)

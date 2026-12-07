@@ -37,13 +37,16 @@ def register_admin_routes(app, db, admin_required):
                         db().execute('INSERT INTO users(name,username,password,role) VALUES(?,?,?,?)',(name,username,generate_password_hash(password),role));db().commit();flash('Account created.','success')
                     except IntegrityErrors: db().rollback();flash('That username is already in use.','error')
             elif action=='edit_course':
-                course_id=request.form.get('course_id',type=int);title=request.form.get('title','').strip();description=clean_html(request.form.get('description','').strip())
-                if not title or len(title)>150 or len(description)>3000 or not db().execute('SELECT id FROM courses WHERE id=?',(course_id,)).fetchone(): flash('Enter valid course details.','error')
+                course_id=request.form.get('course_id',type=int);title=request.form.get('title','').strip();description=clean_html(request.form.get('description','').strip());timeline_id=request.form.get('timeline_id',type=int)
+                valid_timeline=not timeline_id or db().execute('SELECT id FROM timeline_options WHERE id=? AND (active=1 OR id IN (SELECT timeline_id FROM course_timelines WHERE course_id=?))',(timeline_id,course_id)).fetchone()
+                if not title or len(title)>150 or len(description)>3000 or not db().execute('SELECT id FROM courses WHERE id=?',(course_id,)).fetchone() or not valid_timeline: flash('Enter valid course details and select an available timeline.','error')
                 else:
                     photo=request.files.get('feature_image');filename=None
                     try:
                         if photo and photo.filename: filename=save_image(photo)
                         db().execute('UPDATE courses SET title=?,description=? WHERE id=?',(title,description,course_id))
+                        db().execute('DELETE FROM course_timelines WHERE course_id=?',(course_id,))
+                        if timeline_id: db().execute('INSERT INTO course_timelines(course_id,timeline_id) VALUES(?,?)',(course_id,timeline_id))
                         if filename:
                             db().execute('DELETE FROM course_media WHERE course_id=?',(course_id,));db().execute('INSERT INTO course_media(course_id,filename) VALUES(?,?)',(course_id,filename))
                         db().commit();flash('Course updated.','success')
@@ -53,14 +56,14 @@ def register_admin_routes(app, db, admin_required):
                         if filename: (ROOT/filename).unlink(missing_ok=True)
                         raise
             elif action=='create_course':
-                title=request.form.get('title','').strip();description=clean_html(request.form.get('description','').strip())
-                if not title or len(title)>150 or len(description)>3000: flash('Enter a course title and description.','error')
+                title=request.form.get('title','').strip();description=clean_html(request.form.get('description','').strip());timeline_id=request.form.get('timeline_id',type=int)
+                if not title or len(title)>150 or len(description)>3000 or not timeline_id or not db().execute('SELECT id FROM timeline_options WHERE id=? AND active=1',(timeline_id,)).fetchone(): flash('Enter a course title and select an available timeline.','error')
                 else:
                     filename=None
                     try:
                         filename=save_image(request.files.get('feature_image'))
                         course_id=db().execute('INSERT INTO courses(title,description) VALUES(?,?)',(title,description)).lastrowid
-                        db().execute('INSERT INTO course_media(course_id,filename) VALUES(?,?)',(course_id,filename));db().commit();flash('Course created. Add curriculum content separately.','success')
+                        db().execute('INSERT INTO course_media(course_id,filename) VALUES(?,?)',(course_id,filename));db().execute('INSERT INTO course_timelines(course_id,timeline_id) VALUES(?,?)',(course_id,timeline_id));db().commit();flash('Course created. Add curriculum content separately.','success')
                     except ValueError as exc: db().rollback();flash(str(exc),'error')
                     except Exception:
                         db().rollback()
@@ -68,12 +71,13 @@ def register_admin_routes(app, db, admin_required):
                         raise
             else: abort(400)
             return redirect(url_for('admin_panel'))
-        courses=db().execute('SELECT c.*,m.filename AS feature_image FROM courses c LEFT JOIN course_media m ON m.course_id=c.id ORDER BY c.id').fetchall()
+        courses=db().execute('SELECT c.*,m.filename AS feature_image,ct.timeline_id,t.quantity AS timeline_quantity,t.unit AS timeline_unit FROM courses c LEFT JOIN course_media m ON m.course_id=c.id LEFT JOIN course_timelines ct ON ct.course_id=c.id LEFT JOIN timeline_options t ON t.id=ct.timeline_id ORDER BY c.id').fetchall()
+        timelines=db().execute('SELECT * FROM timeline_options ORDER BY active DESC,unit,quantity').fetchall()
         teachers=db().execute("SELECT u.id,u.name,u.username FROM users u LEFT JOIN admin_users a ON a.user_id=u.id WHERE u.role='teacher' AND a.user_id IS NULL ORDER BY u.name").fetchall()
         students=db().execute("SELECT id,name,username FROM users WHERE role='student' ORDER BY name").fetchall()
         memberships=db().execute('SELECT c.id AS course_id,c.title,u.id AS user_id,u.name,u.role FROM course_memberships m JOIN courses c ON c.id=m.course_id JOIN users u ON u.id=m.user_id WHERE u.id NOT IN (SELECT user_id FROM admin_users) ORDER BY c.title,u.name').fetchall()
         pairs=db().execute('SELECT t.id AS teacher_id,t.name AS teacher,s.id AS student_id,s.name AS student FROM teacher_students x JOIN users t ON t.id=x.teacher_id JOIN users s ON s.id=x.student_id ORDER BY t.name,s.name').fetchall()
-        return render_template('admin.html',courses=courses,teachers=teachers,students=students,memberships=memberships,pairs=pairs)
+        return render_template('admin.html',courses=courses,teachers=teachers,students=students,memberships=memberships,pairs=pairs,timelines=timelines)
 
     @app.route('/admin/people/<int:user_id>', methods=['GET','POST'])
     @admin_required
