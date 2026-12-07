@@ -1,4 +1,5 @@
-﻿import os, re, tempfile, unittest
+import os, re, tempfile, unittest, io, base64
+from PIL import Image
 import pyotp
 import app as a
 
@@ -18,6 +19,8 @@ class SecurityTests(unittest.TestCase):
     def test_authenticator_and_recovery(self):
         self.login()
         result=self.c.post('/account/security',data={'csrf':self.csrf(),'action':'setup','password':'password123'})
+        qr=re.search(rb'data:image/png;base64,([^"]+)',result.data).group(1)
+        self.assertEqual(Image.open(io.BytesIO(base64.b64decode(qr))).format, 'PNG')
         secret=re.search(rb'Setup key: <strong>([^<]+)',result.data).group(1).decode()
         code=pyotp.TOTP(secret).now()
         result=self.c.post('/account/security',data={'csrf':self.csrf(),'action':'enable','code':code})
@@ -30,6 +33,16 @@ class SecurityTests(unittest.TestCase):
         self.assertIn(b'Invalid',self.c.post('/login/verify',data={'csrf':self.csrf(),'code':codes[0].decode()}).data)
         self.assertTrue(self.c.post('/login/verify',data={'csrf':self.csrf(),'code':codes[1].decode()}).location.endswith('/dashboard'))
         self.assertEqual(self.c.get('/account/security').headers['Cache-Control'],'no-store')
+    def test_profile_save_and_private_photo(self):
+        self.login()
+        photo=io.BytesIO(); Image.new('RGB',(20,20),'blue').save(photo,format='PNG'); photo.seek(0)
+        result=self.c.post('/account/security',data={'csrf':self.csrf(),'action':'profile','name':'Updated Teacher','email':'teacher@example.com','phone':'123','timezone':'Asia/Kolkata','bio':'Learning Python','avatar':(photo,'photo.png')},content_type='multipart/form-data',follow_redirects=True)
+        self.assertIn(b'Updated Teacher',result.data); self.assertIn(b'teacher@example.com',result.data)
+        avatar=self.c.get('/account/avatar'); self.assertEqual(avatar.status_code,200); self.assertEqual(avatar.mimetype,'image/jpeg'); self.assertEqual(avatar.headers['Cache-Control'],'private, no-store')
+        result=self.c.post('/account/security',data={'csrf':self.csrf(),'action':'profile','name':'Another','email':'','phone':'','timezone':'Invalid/Timezone','bio':''},follow_redirects=True)
+        self.assertIn(b'valid time zone',result.data); self.assertIn(b'Updated Teacher',result.data)
+        self.c.post('/logout',data={'csrf':self.csrf()}); self.assertEqual(self.c.get('/account/avatar').status_code,302)
+
     def test_lockout_and_password_change(self):
         self.c.get('/login')
         for _ in range(5): self.c.post('/login',data={'csrf':self.csrf(),'username':'teach','password':'wrong'})
