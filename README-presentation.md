@@ -71,3 +71,7 @@ Administrators can connect an existing SMTP account under Email settings and sen
 ## Course images and TinyMCE
 
 New courses require a feature image. Existing courses are unchanged and can be given an image through Administration. Images uploaded to course content are re-encoded and stored in the private `content_uploads` directory on the LMS server; back it up along with the database and `.session-key`. Administrators can connect Tiny Cloud under Editor settings, add their production and local origins to the Tiny account, and select premium plugins included in their subscription. Without a valid Tiny Cloud API key, content fields remain plain text. Premium features and some plugin-specific services need the relevant TinyMCE subscription and configuration. HTML is sanitized before display and not all advanced plugin output is supported. Python code, program input, homework code, profile bio and plain-text email fields remain plain text.
+
+## GitHub repository status
+
+Administrators can open GitHub settings to configure a repository and branch and check their read-only status. Public repositories do not require a token. For a private repository, use a fine-grained GitHub token with read access to repository metadata and contents. Tokens are encrypted using the server session key, which must be backed up securely. GitHub settings do not change the checkout remote and do not push, pull, or deploy.
