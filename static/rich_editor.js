@@ -2,7 +2,9 @@
   const fields = [...document.querySelectorAll('textarea[name="description"], textarea[name="feedback"]')];
   if (!fields.length) return;
   const config = document.currentScript.dataset;
-  if (!config.apiKey) return;
+  if (!config.apiKey) {
+    const notice = document.createElement('p'); notice.className='small muted'; notice.textContent='Rich editing is not configured. Ask the administrator to add a Tiny Cloud API key.'; fields[0].insertAdjacentElement('beforebegin',notice); return;
+  }
   const script = document.createElement('script');
   script.src = `https://cdn.tiny.cloud/1/${encodeURIComponent(config.apiKey)}/tinymce/8/tinymce.min.js`;
   script.referrerPolicy = 'origin'; script.crossOrigin = 'anonymous';
