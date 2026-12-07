@@ -22,7 +22,7 @@ class TimelineTests(unittest.TestCase):
   r=self.post('/admin/timelines',action='create',quantity='8',unit='week');self.assertIn(b'Timeline saved',r.data)
   with a.app.app_context():tid=a.db().execute("SELECT id FROM timeline_options WHERE quantity=8 AND unit='week'").fetchone()['id']
   img=io.BytesIO();Image.new('RGB',(12,12),'blue').save(img,format='PNG');img.seek(0)
-  r=self.post('/admin',action='create_course',title='Eight weeks',description='Example',timeline_id=tid,feature_image=(img,'cover.png'));self.assertIn(b'Course created',r.data);self.assertIn(b'8 weeks',r.data)
+  r=self.post('/admin',action='create_course',course_type_id=1,title='Eight weeks',description='Example',timeline_id=tid,feature_image=(img,'cover.png'));self.assertIn(b'Course created',r.data);self.assertIn(b'8 weeks',r.data)
   self.post('/admin/timelines',action='archive',timeline_id=tid)
   with a.app.app_context():self.assertEqual(a.db().execute('SELECT timeline_id FROM course_timelines WHERE course_id=2').fetchone()['timeline_id'],tid)
   r=self.post('/admin',action='edit_course',course_id=2,title='Eight weeks',description='Example',timeline_id=tid);self.assertIn(b'Course updated',r.data)

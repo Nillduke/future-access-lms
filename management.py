@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.security import generate_password_hash
 from content_features import clean_html
+from course_type_features import valid_date
 
 bp = Blueprint('management', __name__)
 
@@ -29,31 +30,37 @@ def setup(app, db, login_required, teacher_required, admin_required):
             else:
                 db().execute('UPDATE courses SET title=?, description=? WHERE id=1',(title,description));db().commit()
                 flash('Course details saved.', 'success');return redirect(url_for('management.course'))
-        batches=db().execute('SELECT b.*, c.title AS course_title, (SELECT count(*) FROM enrollments e WHERE e.batch_id=b.id) AS students FROM batches b JOIN courses c ON c.id=b.course_id ORDER BY b.id DESC').fetchall()
+        batches=db().execute('SELECT b.*, c.title AS course_title, d.start_date, d.type_id, t.name AS type_name, (SELECT count(*) FROM enrollments e WHERE e.batch_id=b.id) AS students FROM batches b JOIN courses c ON c.id=b.course_id LEFT JOIN batch_details d ON d.batch_id=b.id LEFT JOIN course_type_options t ON t.id=d.type_id ORDER BY b.id DESC').fetchall()
         courses=db().execute('SELECT id,title FROM courses ORDER BY title').fetchall()
-        return render_template('manage_course.html',course=course,batches=batches,courses=courses)
+        types=db().execute('SELECT * FROM course_type_options WHERE active=1 ORDER BY name').fetchall()
+        return render_template('manage_course.html',course=course,batches=batches,courses=courses,types=types)
 
     @bp.post('/manage/batches')
     @admin_required
     def batch_create():
-        name=request.form.get('name','').strip(); description=clean_html(request.form.get('description','').strip()); course_id=request.form.get('course_id',type=int)
-        if not name or len(name)>120 or len(description)>1000 or not db().execute('SELECT id FROM courses WHERE id=?',(course_id,)).fetchone(): flash('Enter a class name and a short description.','error')
+        name=request.form.get('name','').strip(); description=clean_html(request.form.get('description','').strip()); course_id=request.form.get('course_id',type=int); type_id=request.form.get('type_id',type=int); start_date=request.form.get('start_date','').strip()
+        if not valid_date(start_date) or not type_id or not db().execute('SELECT id FROM course_type_options WHERE id=? AND active=1',(type_id,)).fetchone() or not name or len(name)>120 or len(description)>1000 or not db().execute('SELECT id FROM courses WHERE id=?',(course_id,)).fetchone(): flash('Enter a valid class name, description, course type and start date.','error')
         else:
-            db().execute('INSERT INTO batches(course_id,name,description) VALUES(?,?,?)',(course_id,name,description));db().commit();flash('Class created.','success')
+            batch_id=db().execute('INSERT INTO batches(course_id,name,description) VALUES(?,?,?)',(course_id,name,description)).lastrowid
+            db().execute('INSERT INTO batch_details(batch_id,type_id,start_date) VALUES(?,?,?)',(batch_id,type_id,start_date));db().commit();flash('Class created.','success')
         return redirect(url_for('management.course'))
 
     @bp.route('/manage/batches/<int:batch_id>',methods=['GET','POST'])
     @admin_required
     def batch_detail(batch_id):
-        batch=db().execute('SELECT * FROM batches WHERE id=?',(batch_id,)).fetchone()
+        batch=db().execute('SELECT b.*,d.start_date,d.type_id,t.name AS type_name FROM batches b LEFT JOIN batch_details d ON d.batch_id=b.id LEFT JOIN course_type_options t ON t.id=d.type_id WHERE b.id=?',(batch_id,)).fetchone()
         if not batch: abort(404)
         if request.method=='POST':
-            name=request.form.get('name','').strip();description=clean_html(request.form.get('description','').strip())
-            if not name or len(name)>120 or len(description)>1000: flash('Enter a class name and a short description.','error')
+            name=request.form.get('name','').strip();description=clean_html(request.form.get('description','').strip());type_id=request.form.get('type_id',type=int);start_date=request.form.get('start_date','').strip()
+            valid_type=not type_id or db().execute('SELECT id FROM course_type_options WHERE id=? AND (active=1 OR id=?)',(type_id,batch['type_id'])).fetchone()
+            if not name or len(name)>120 or len(description)>1000 or (start_date and not valid_date(start_date)) or not valid_type: flash('Enter a valid class name, description, course type and start date.','error')
             else:
-                db().execute('UPDATE batches SET name=?,description=? WHERE id=?',(name,description,batch_id));db().commit();flash('Class updated.','success');return redirect(url_for('management.batch_detail',batch_id=batch_id))
+                db().execute('UPDATE batches SET name=?,description=? WHERE id=?',(name,description,batch_id))
+                db().execute('DELETE FROM batch_details WHERE batch_id=?',(batch_id,))
+                db().execute('INSERT INTO batch_details(batch_id,type_id,start_date) VALUES(?,?,?)',(batch_id,type_id,start_date or None));db().commit();flash('Class updated.','success');return redirect(url_for('management.batch_detail',batch_id=batch_id))
         students=db().execute("SELECT u.id,u.name,u.username, EXISTS(SELECT 1 FROM enrollments e WHERE e.student_id=u.id AND e.batch_id=?) AS enrolled FROM users u WHERE u.role='student' ORDER BY u.name COLLATE NOCASE",(batch_id,)).fetchall()
-        return render_template('manage_batch.html',batch=batch,students=students)
+        types=db().execute('SELECT * FROM course_type_options WHERE active=1 OR id=? ORDER BY name',(batch['type_id'],)).fetchall()
+        return render_template('manage_batch.html',batch=batch,students=students,types=types)
 
     @bp.post('/manage/batches/<int:batch_id>/enrollment')
     @admin_required

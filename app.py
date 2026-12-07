@@ -49,6 +49,7 @@ def init_db():
             init_content_tables(db(), True)
             init_github_tables(db(), True)
             init_timeline_tables(db(), True)
+            init_course_type_tables(db(), True)
             return
         db().executescript("""
         CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')));
@@ -68,6 +69,7 @@ def init_db():
         init_content_tables(db(), False)
         init_github_tables(db(), False)
         init_timeline_tables(db(), False)
+        init_course_type_tables(db(), False)
         db().commit()
 
 def auth_version(password_hash, factor=""):
@@ -390,6 +392,7 @@ def presentation():
     return send_file(PRESENTATION, mimetype="text/html")
 
 from timeline_features import init_timeline_tables, register_timeline_routes
+from course_type_features import init_course_type_tables, register_course_type_routes
 from github_features import init_github_tables, register_github_routes
 from content_features import init_content_tables, register_content, clean_html
 from mail_features import init_mail_tables, register_mail_routes
@@ -405,6 +408,7 @@ register_mail_routes(app, db, admin_required)
 register_content(app, db, login_required, teacher_required, admin_required)
 register_github_routes(app, db, admin_required)
 register_timeline_routes(app, db, admin_required)
+register_course_type_routes(app, db, admin_required)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=3090, debug=False)
