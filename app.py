@@ -119,29 +119,6 @@ def python_course_required(fn):
         return fn(*args, **kwargs)
     return wrapped
 
-@app.route("/register", methods=["GET", "POST"])
-def register():
-    if g.user: return redirect(url_for("dashboard"))
-    first = db().execute("SELECT count(*) FROM users").fetchone()[0] == 0
-    if not first: abort(403)
-    if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "")
-        if not name or len(name)>100 or not username or len(username)>60 or len(password)<8 or len(password)>256:
-            flash("Enter a name, username and password of at least 8 characters.", "error")
-        else:
-            try:
-                role = "teacher" if first else "student"
-                db().execute("INSERT INTO users(name,username,password,role) VALUES(?,?,?,?)", (name,username,generate_password_hash(password),role))
-                uid = db().execute("SELECT id FROM users WHERE username=?",(username,)).fetchone()["id"]
-                db().execute("INSERT INTO admin_users(user_id) VALUES(?)",(uid,)); db().commit()
-                flash("Administrator account created. Sign in to continue.", "success")
-                return redirect(url_for("login"))
-            except IntegrityErrors:
-                flash("That username is already in use.", "error")
-    return render_template("auth.html", register=True, first=first)
-
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if g.user: return redirect(url_for("dashboard"))

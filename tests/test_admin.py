@@ -1,8 +1,12 @@
-﻿import os,tempfile,unittest
+import os,tempfile,unittest
 import app as a
+from werkzeug.security import generate_password_hash
 class AdminPermissions(unittest.TestCase):
  def setUp(self):
-  fd,self.path=tempfile.mkstemp(suffix='.sqlite3');os.close(fd);self.old=a.DB;a.DB=self.path;a.app.config['TESTING']=True;a.init_db();self.admin=a.app.test_client();self.admin.get('/register');self.post(self.admin,'/register',name='Admin',username='admin',password='password123');self.login(self.admin,'admin');self.post(self.admin,'/admin',action='create_user',name='Teacher',username='teacher',password='password123',role='teacher');self.post(self.admin,'/admin',action='create_user',name='Student',username='student',password='password123',role='student');self.teacher=a.app.test_client();self.student=a.app.test_client();self.login(self.teacher,'teacher');self.login(self.student,'student')
+  fd,self.path=tempfile.mkstemp(suffix='.sqlite3');os.close(fd);self.old=a.DB;a.DB=self.path;a.app.config['TESTING']=True;a.init_db();
+  with a.app.app_context():
+   a.db().execute("INSERT INTO users(id,name,username,password,role) VALUES(1,'Admin','admin',?,'teacher')",(generate_password_hash('password123'),));a.db().execute('INSERT INTO admin_users(user_id) VALUES(1)');a.db().commit()
+  self.admin=a.app.test_client();self.login(self.admin,'admin');self.post(self.admin,'/admin',action='create_user',name='Teacher',username='teacher',password='password123',role='teacher');self.post(self.admin,'/admin',action='create_user',name='Student',username='student',password='password123',role='student');self.teacher=a.app.test_client();self.student=a.app.test_client();self.login(self.teacher,'teacher');self.login(self.student,'student')
  def tearDown(self): a.DB=self.old;os.unlink(self.path)
  def csrf(self,c):
   with c.session_transaction() as s: return s['csrf']
@@ -26,6 +30,6 @@ class AdminPermissions(unittest.TestCase):
   self.assertEqual(self.student.get('/assignments/1').status_code,404)
   self.post(self.admin,'/admin/course-membership',action='remove',course_id=1,user_id=3)
   self.assertEqual(self.student.get('/').status_code,403)
-  self.assertEqual(self.admin.get('/register').status_code,302)
-  self.assertEqual(a.app.test_client().get('/register').status_code,403)
+  self.assertEqual(self.admin.get('/register').status_code,404)
+  self.assertEqual(a.app.test_client().get('/register').status_code,404)
 if __name__=='__main__':unittest.main()

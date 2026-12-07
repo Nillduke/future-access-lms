@@ -2,14 +2,15 @@ import os, re, tempfile, unittest, io, base64
 from PIL import Image
 import pyotp
 import app as a
+from werkzeug.security import generate_password_hash
 
 class SecurityTests(unittest.TestCase):
     def setUp(self):
         self.fd, self.path = tempfile.mkstemp(suffix='.sqlite3'); os.close(self.fd)
         self.old_db = a.DB; a.DB = self.path; a.app.config['TESTING'] = True; a.init_db()
+        with a.app.app_context():
+            a.db().execute("INSERT INTO users(id,name,username,password,role) VALUES(1,'Teacher','teach',?,'teacher')",(generate_password_hash('password123'),)); a.db().execute('INSERT INTO admin_users(user_id) VALUES(1)'); a.db().commit()
         self.c = a.app.test_client()
-        self.c.get('/register')
-        self.c.post('/register', data={'csrf':self.csrf(),'name':'Teacher','username':'teach','password':'password123'})
     def tearDown(self):
         a.DB=self.old_db; os.unlink(self.path)
     def csrf(self):
